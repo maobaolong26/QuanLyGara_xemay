@@ -1,0 +1,23 @@
+HUONG DAN CAP NHAT - QUAN LY LICH HEN
+
+1. Sao luu thu muc QuanLyGara hien tai truoc khi ghi de.
+2. Giai nen ZIP nay. Copy thu muc QuanLyGara vao C:\\laragon\\www\\
+   (neu duoc hoi thi chon ghi de).
+3. Mo Laragon va phpMyAdmin, chon database qlgara_db.
+4. Mo tab SQL va chay noi dung file:
+   database/migration_lien_ket_lich_hen.sql
+   Chi chay mot lan. Neu cot MaLichHen da ton tai thi khong chay lai.
+5. Mo:
+   http://localhost/QuanLyGara/index.php?url=admin/dashboard
+6. Admin vao Dashboard, muc QUAN LY LICH HEN:
+   - Cho xac nhan -> Xac nhan
+   - Da xac nhan -> Tiep nhan xe
+   - Tiep nhan xe tao phieu PSC moi va cap nhat lich hen thanh Da tiep nhan.
+7. Khach hang vao Xe cua toi de xem lich hen va ma phieu lien ket.
+
+Luu y:
+- ZIP duoc tao tren source QuanLyGara(3).zip ban vua gui.
+- Cac file CRUD va giao dien goc khac duoc giu lai.
+- Phieu sua chua cu khong tu dong gan vao lich hen cu; chi lich duoc tiep nhan
+  qua chuc nang moi moi duoc lien ket.
+- Neu da chay migration truoc do, khong chay lai.

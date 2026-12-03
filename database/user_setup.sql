@@ -1,0 +1,7 @@
+-- Database qlgara_db hiện tại đã có đủ các bảng cho website.
+-- Không chạy lại script tạo DICH_VU/lich_hen cũ.
+-- Bảng dịch vụ đang sử dụng: danh_muc_dich_vu
+-- Bảng đặt lịch đang sử dụng: lich_hen
+-- Cột mã dịch vụ là VARCHAR (DV01, DV02...), không phải INT.
+-- Cột giá dịch vụ là DonGiaCong.
+-- Cột MatKhauHash trong khach_hang đã có trong database qlgara_db.sql.

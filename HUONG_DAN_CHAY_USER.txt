@@ -1,0 +1,25 @@
+HUONG DAN CHAY QUANLYGARA - PHIEN BAN DA DONG BO DATABASE
+
+1. Mo phpMyAdmin, tao/chon database qlgara_db.
+2. Import file qlgara_db.sql ban da gui (neu chua import).
+3. Mo app/config/database.php va sua host, dbname, username, password theo MySQL cua ban.
+   XAMPP mac dinh: host=localhost, dbname=qlgara_db, username=root, password rong.
+4. Dat thu muc QuanLyGara vao htdocs (XAMPP), sau do mo:
+   http://localhost/QuanLyGara/
+5. Trang quan tri:
+   http://localhost/QuanLyGara/index.php?url=admin/login
+   Tai khoan admin lay tu bang nhan_vien trong database.
+6. Trang khach hang:
+   http://localhost/QuanLyGara/index.php?url=user/home
+
+CAC DIEM DA SUA
+- Dung danh_muc_dich_vu thay cho DICH_VU.
+- Dung DonGiaCong va alias GiaTu de khong phai sua giao dien hien thi gia.
+- MaDichVu duoc xu ly dang chuoi DV01, DV02... thay vi ep INT.
+- Dung bang lich_hen va khoa ngoai theo schema moi.
+- Tao MaKhachHang moi theo dang KH006... tu dong.
+- Khong con yeu cau chay database/user_setup.sql cu.
+
+LUU Y
+- Da kiem tra cu phap tat ca file PHP bang php -l: khong co loi cu phap.
+- Chua the kiem thu ket noi MySQL tren may cua ban. Neu gap loi dang nhap, hay kiem tra thong tin MySQL trong app/config/database.php va hash MatKhauHash trong bang nhan_vien.
