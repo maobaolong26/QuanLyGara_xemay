@@ -1,6 +1,6 @@
+
 name: Auto Deploy to InfinityFree
 
-# Bắt sự kiện khi có người push code lên nhánh main
 on:
   push:
     branches:
@@ -10,11 +10,12 @@ jobs:
   web-deploy:
     name: Deploy via FTP
     runs-on: ubuntu-latest
+
     steps:
-      - name: Lấy code mới nhất từ GitHub
+      - name: Lay code moi nhat tu GitHub
         uses: actions/checkout@v4
 
-      - name: Đẩy code lên Hosting InfinityFree
+      - name: Deploy code len InfinityFree
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -24,4 +25,7 @@ jobs:
           exclude: |
             **/.git*
             **/.git*/**
-            README.md
+            **/.github/**
+            **/README.md
+            app/config/database.php
+            **/.env
