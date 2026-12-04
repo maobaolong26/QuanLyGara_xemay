@@ -10,7 +10,7 @@
     <title>Garage Racing - Admin</title>
 
     <!-- CSS Admin -->
-    <link rel="stylesheet" href="/QuanLyGara/public/assets/css/admin.css?v=2">
+    <link rel="stylesheet" href="/public/assets/css/admin.css?v=3">
 </head>
 
 <body>
@@ -18,7 +18,7 @@
     <?= $content ?? '' ?>
 
     <!-- JavaScript Admin -->
-    <script src="/QuanLyGara/public/assets/js/admin.js"></script>
+    <script src="/public/assets/js/admin.js"></script>
 
 </body>
 </html>
