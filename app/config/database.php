@@ -2,10 +2,10 @@
 
 class Database
 {
-    // // private $host = 'localhost';
-    // // private $dbname = 'qlgara_db';
-    // // private $username = 'root';
-    // // private $password = '';
+    // private $host = 'localhost';
+    // private $dbname = 'qlgara_db';
+    // private $username = 'root';
+    // private $password = '';
     
 
     // public function connect()

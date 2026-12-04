@@ -33,6 +33,7 @@ if (empty($_SESSION['csrf_token'])) {
             </div>
         </div>
 
+    
         <div class="sidebar-menu">
 
             <p class="menu-title">QUẢN LÝ HỆ THỐNG</p>
@@ -52,7 +53,17 @@ if (empty($_SESSION['csrf_token'])) {
                 Phiếu sửa chữa
             </a>
 
+            <?php if (($_SESSION['admin']['role'] ?? '') === 'Quản lý'): ?>
+
+                <a href="index.php?url=admin/staff" class="menu-item">
+                    <span>👥</span>
+                    Quản lý nhân viên
+                </a>
+
+            <?php endif; ?>
+
         </div>
+
 
         <div class="sidebar-bottom">
             <a href="index.php?url=admin/logout" class="logout-link">

@@ -14,17 +14,24 @@ class AdminModel
     }
 
     // Tìm tài khoản nhân viên theo tên đăng nhập
+    
+   
     public function login($username)
     {
         $sql = "SELECT * FROM nhan_vien
                 WHERE TenDangNhap = :username
+                
                 LIMIT 1";
 
         $stmt = $this->conn->prepare($sql);
-        $stmt->execute([':username' => $username]);
+
+        $stmt->execute([
+            ':username' => $username
+        ]);
 
         return $stmt->fetch();
     }
+
 
     // Đếm tổng số phiếu sửa chữa
     public function countAllRepairs()
@@ -288,4 +295,146 @@ class AdminModel
             ':id' => $repairId
         ]);
     }
+
+    // Lấy danh sách nhân viên
+    public function getAllStaff()
+    {
+        $sql = "SELECT MaNhanVien, HoTen, ChucVu,
+                       SoDienThoai, TenDangNhap, TrangThai
+                FROM nhan_vien
+                ORDER BY MaNhanVien ASC";
+
+        return $this->conn->query($sql)->fetchAll();
+    }
+
+    // Tạo mã nhân viên tự động
+    private function generateStaffId()
+    {
+        $stmt = $this->conn->query(
+            "SELECT MaNhanVien
+             FROM nhan_vien
+             WHERE MaNhanVien REGEXP '^NV[0-9]+$'
+             ORDER BY CAST(SUBSTRING(MaNhanVien, 3) AS UNSIGNED) DESC
+             LIMIT 1"
+        );
+
+        $lastId = $stmt->fetchColumn();
+
+        $next = $lastId
+            ? ((int)substr($lastId, 2) + 1)
+            : 1;
+
+        return 'NV' . str_pad($next, 2, '0', STR_PAD_LEFT);
+    }
+
+    // Kiểm tra tên đăng nhập đã tồn tại
+    public function usernameExists($username)
+    {
+        $stmt = $this->conn->prepare(
+            "SELECT COUNT(*)
+             FROM nhan_vien
+             WHERE TenDangNhap = :username"
+        );
+
+        $stmt->execute([':username' => $username]);
+
+        return (int)$stmt->fetchColumn() > 0;
+    }
+
+    // Thêm nhân viên
+    public function createStaff($name, $phone, $username, $password, $role)
+    {
+        $id = $this->generateStaffId();
+
+        $sql = "INSERT INTO nhan_vien
+                (MaNhanVien, HoTen, ChucVu, SoDienThoai,
+                 TenDangNhap, MatKhauHash, TrangThai)
+                VALUES
+                (:id, :name, :role, :phone,
+                 :username, :password, 1)";
+
+        $stmt = $this->conn->prepare($sql);
+
+        return $stmt->execute([
+            ':id' => $id,
+            ':name' => $name,
+            ':role' => $role,
+            ':phone' => $phone,
+            ':username' => $username,
+            ':password' => password_hash($password, PASSWORD_DEFAULT)
+        ]);
+    }
+
+    // Đổi chức vụ nhân viên
+    public function updateStaffRole($id, $role)
+    {
+        $sql = "UPDATE nhan_vien
+                SET ChucVu = :role
+                WHERE MaNhanVien = :id";
+
+        $stmt = $this->conn->prepare($sql);
+
+        return $stmt->execute([
+            ':role' => $role,
+            ':id' => $id
+        ]);
+    }
+
+    // Khóa hoặc mở khóa tài khoản
+    public function updateStaffStatus($id, $status)
+    {
+        $sql = "UPDATE nhan_vien
+                SET TrangThai = :status
+                WHERE MaNhanVien = :id";
+
+        $stmt = $this->conn->prepare($sql);
+
+        return $stmt->execute([
+            ':status' => $status,
+            ':id' => $id
+        ]);
+    }
+
+    // Lấy danh sách phiếu sửa chữa được giao cho thợ
+    public function getRepairsByMechanic($staffId)
+    {
+        $sql = "SELECT
+                    p.MaPhieuSC,
+                    p.BienSoXe,
+                    p.NgayTiepNhan,
+                    p.TrangThai,
+                    kh.TenKhachHang,
+                    kh.SoDienThoai
+                FROM phieu_sua_chua p
+                INNER JOIN xe_may x
+                    ON p.BienSoXe = x.BienSoXe
+                INNER JOIN khach_hang kh
+                    ON x.MaKhachHang = kh.MaKhachHang
+                WHERE p.MaThoPhuTrach = :staff
+                ORDER BY p.NgayTiepNhan DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':staff' => $staffId]);
+
+        return $stmt->fetchAll();
+    }
+
+    // Thợ chỉ được cập nhật phiếu được giao cho mình
+    public function updateStatusByMechanic($repairId, $status, $staffId)
+    {
+        $sql = "UPDATE phieu_sua_chua
+                SET TrangThai = :status
+                WHERE MaPhieuSC = :id
+                AND MaThoPhuTrach = :staff";
+
+        $stmt = $this->conn->prepare($sql);
+
+        return $stmt->execute([
+            ':status' => $status,
+            ':id' => $repairId,
+            ':staff' => $staffId
+        ]);
+    }
+
+
 }

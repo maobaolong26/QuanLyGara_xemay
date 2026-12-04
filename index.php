@@ -26,6 +26,31 @@ if ($area === 'admin') {
         case 'admin/dashboard':
             $adminController->dashboard();
             break;
+        
+        // Quản lý nhân viên
+        case 'admin/staff':
+            $adminController->staff();
+            break;
+
+        // Thêm nhân viên
+        case 'admin/createStaff':
+            $adminController->createStaff();
+            break;
+
+        // Thay đổi chức vụ
+        case 'admin/updateStaffRole':
+            $adminController->updateStaffRole();
+            break;
+
+        // Khóa / mở khóa tài khoản
+        case 'admin/toggleStaffStatus':
+            $adminController->toggleStaffStatus();
+            break;
+
+        // Trang làm việc của thợ
+        case 'admin/mechanicDashboard':
+            $adminController->mechanicDashboard();
+            break;
 
         case 'admin/updateStatus':
             $adminController->updateStatus();
@@ -42,6 +67,7 @@ if ($area === 'admin') {
         case 'admin/logout':
             $adminController->logout();
             break;
+        
 
         default:
             http_response_code(404);
