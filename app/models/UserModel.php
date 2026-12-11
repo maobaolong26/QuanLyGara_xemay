@@ -1,10 +1,10 @@
 <?php
 
-require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . '/../config/database.php';
 
 class UserModel
 {
-    private $conn;
+    private PDO $conn;
 
     public function __construct()
     {
@@ -12,156 +12,317 @@ class UserModel
         $this->conn = $database->connect();
     }
 
-    // Dịch vụ: database mới dùng DANH_MUC_DICH_VU, MaDichVu dạng DV01...
-    public function getServices($limit = null)
+    /* ========================= DỊCH VỤ ========================= */
+
+    public function getServices(?int $limit = null): array
     {
-        $sql = "SELECT MaDichVu, TenDichVu, MoTa,
-                       DonGiaCong AS GiaTu, ThoiGian
+        $sql = "SELECT
+                    MaDichVu,
+                    TenDichVu,
+                    MoTa,
+                    DonGiaCong AS GiaTu,
+                    ThoiGian
                 FROM danh_muc_dich_vu
                 WHERE HienThi = 1
                 ORDER BY DonGiaCong ASC";
-        if ($limit !== null) {
-            $sql .= " LIMIT " . (int)$limit;
+
+        if ($limit !== null && $limit > 0) {
+            $sql .= ' LIMIT ' . (int)$limit;
         }
-        try {
-            return $this->conn->query($sql)->fetchAll();
-        } catch (PDOException $e) {
-            error_log("getServices: " . $e->getMessage());
-            return [];
-        }
+
+        return $this->conn->query($sql)->fetchAll();
     }
 
-    public function serviceExists($id)
+    public function serviceExists(string $id): bool
     {
         $stmt = $this->conn->prepare(
-            "SELECT 1 FROM danh_muc_dich_vu
-             WHERE MaDichVu = :id AND HienThi = 1 LIMIT 1"
+            "SELECT 1
+             FROM danh_muc_dich_vu
+             WHERE MaDichVu = :id
+               AND HienThi = 1
+             LIMIT 1"
         );
+
         $stmt->execute([':id' => $id]);
+
         return (bool)$stmt->fetchColumn();
     }
 
-    // Khách hàng
-    public function findCustomerByPhone($phone)
+    /* ========================= KHÁCH HÀNG ========================= */
+
+    public function findCustomerByPhone(string $phone): array|false
     {
         $stmt = $this->conn->prepare(
-            "SELECT * FROM khach_hang WHERE SoDienThoai = :phone LIMIT 1"
+            "SELECT
+                MaKhachHang,
+                TenKhachHang,
+                SoDienThoai,
+                DiaChi,
+                MatKhauHash
+             FROM khach_hang
+             WHERE SoDienThoai = :phone
+             LIMIT 1"
         );
+
         $stmt->execute([':phone' => $phone]);
+
         return $stmt->fetch();
     }
 
-    public function setPassword($customerId, $hash)
+    public function setPassword(string $customerId, string $hash): bool
     {
         $stmt = $this->conn->prepare(
-            "UPDATE khach_hang SET MatKhauHash = :hash WHERE MaKhachHang = :id"
+            "UPDATE khach_hang
+             SET MatKhauHash = :hash
+             WHERE MaKhachHang = :id"
         );
-        return $stmt->execute([':hash' => $hash, ':id' => $customerId]);
+
+        return $stmt->execute([
+            ':hash' => $hash,
+            ':id' => $customerId
+        ]);
     }
 
-    // Mã khách hàng là chuỗi KH01/KH002..., tự sinh mã tiếp theo.
-    public function createCustomer($name, $phone, $hash)
-    {
-        $this->conn->beginTransaction();
+    public function createCustomer(
+        string $name,
+        string $phone,
+        string $hash
+    ): string {
         try {
-            $stmt = $this->conn->query(
-                "SELECT MaKhachHang FROM khach_hang FOR UPDATE"
-            );
-            $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            $this->conn->beginTransaction();
 
-            $prefix = 'KH';
-            $width = 2;
+            $ids = $this->conn->query(
+                "SELECT MaKhachHang
+                 FROM khach_hang
+                 FOR UPDATE"
+            )->fetchAll(PDO::FETCH_COLUMN);
+
             $max = 0;
-            foreach ($ids as $value) {
-                if (preg_match('/^([A-Za-z]*)(\d+)$/', (string)$value, $m)) {
-                    $prefix = $m[1] !== '' ? $m[1] : $prefix;
-                    $width = max($width, strlen($m[2]));
-                    $max = max($max, (int)$m[2]);
+            $width = 2;
+
+            foreach ($ids as $existingId) {
+                if (preg_match('/^KH(\d+)$/i', (string)$existingId, $match)) {
+                    $max = max($max, (int)$match[1]);
+                    $width = max($width, strlen($match[1]));
                 }
             }
-            $id = $prefix . str_pad((string)($max + 1), $width, '0', STR_PAD_LEFT);
 
-            $insert = $this->conn->prepare(
-                "INSERT INTO khach_hang
-                    (MaKhachHang, TenKhachHang, SoDienThoai, MatKhauHash)
-                 VALUES (:id, :name, :phone, :hash)"
+            $id = 'KH' . str_pad(
+                (string)($max + 1),
+                $width,
+                '0',
+                STR_PAD_LEFT
             );
-            $insert->execute([
-                ':id' => $id, ':name' => $name,
-                ':phone' => $phone, ':hash' => $hash
+
+            $stmt = $this->conn->prepare(
+                "INSERT INTO khach_hang
+                    (
+                        MaKhachHang,
+                        TenKhachHang,
+                        SoDienThoai,
+                        MatKhauHash
+                    )
+                 VALUES
+                    (:id, :name, :phone, :hash)"
+            );
+
+            $stmt->execute([
+                ':id' => $id,
+                ':name' => $name,
+                ':phone' => $phone,
+                ':hash' => $hash
             ]);
+
             $this->conn->commit();
+
             return $id;
-        } catch (PDOException $e) {
-            if ($this->conn->inTransaction()) $this->conn->rollBack();
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+
             throw $e;
         }
     }
 
-    // Lịch hẹn: MaDichVu là VARCHAR, ví dụ DV01.
-    public function countBookingsAtSlot($date, $time)
+    /* ========================= LỊCH HẸN ========================= */
+
+    public function countBookingsAtSlot(string $date, string $time): int
     {
         $stmt = $this->conn->prepare(
-            "SELECT COUNT(*) FROM lich_hen
-             WHERE NgayHen = :d AND GioHen = :t
+            "SELECT COUNT(*)
+             FROM lich_hen
+             WHERE NgayHen = :date
+               AND GioHen = :time
                AND TrangThai NOT IN ('Đã hủy', 'Da huy')"
         );
-        $stmt->execute([':d' => $date, ':t' => $time]);
+
+        $stmt->execute([
+            ':date' => $date,
+            ':time' => $time
+        ]);
+
         return (int)$stmt->fetchColumn();
     }
 
-    public function createBooking($customerId, $plate, $bikeType, $serviceId, $date, $time, $note)
-    {
+    public function createBooking(
+        string $customerId,
+        string $plate,
+        string $bikeType,
+        string $serviceId,
+        string $date,
+        string $time,
+        string $note
+    ): bool {
         $stmt = $this->conn->prepare(
             "INSERT INTO lich_hen
-                (MaKhachHang, BienSoXe, LoaiXe, MaDichVu, NgayHen, GioHen, GhiChu)
-             VALUES (:kh, :plate, :bike, :dv, :d, :t, :note)"
+                (
+                    MaKhachHang,
+                    BienSoXe,
+                    LoaiXe,
+                    MaDichVu,
+                    NgayHen,
+                    GioHen,
+                    GhiChu
+                )
+             VALUES
+                (
+                    :customer,
+                    :plate,
+                    :bike,
+                    :service,
+                    :date,
+                    :time,
+                    :note
+                )"
         );
+
         return $stmt->execute([
-            ':kh' => $customerId, ':plate' => $plate, ':bike' => $bikeType,
-            ':dv' => $serviceId, ':d' => $date, ':t' => $time, ':note' => $note
+            ':customer' => $customerId,
+            ':plate' => $plate,
+            ':bike' => $bikeType,
+            ':service' => $serviceId,
+            ':date' => $date,
+            ':time' => $time,
+            ':note' => $note !== '' ? $note : null
         ]);
     }
 
-    public function getBookings($customerId)
+    public function getBookings(string $customerId): array
     {
-        $stmt = $this->conn->prepare(
-            "SELECT
-                l.MaLichHen,
-                l.BienSoXe,
-                l.LoaiXe,
-                l.NgayHen,
-                l.GioHen,
-                l.TrangThai,
-                l.GhiChu,
-                d.TenDichVu,
-                p.MaPhieuSC,
-                p.NgayTiepNhan,
-                p.TrangThai AS TrangThaiSuaChua
-             FROM lich_hen l
-             LEFT JOIN danh_muc_dich_vu d
-                ON l.MaDichVu = d.MaDichVu
-             LEFT JOIN phieu_sua_chua p
-                ON p.MaLichHen = l.MaLichHen
-             WHERE l.MaKhachHang = :id
-             ORDER BY l.NgayHen DESC, l.GioHen DESC"
-        );
-        $stmt->execute([':id' => $customerId]);
+        $sql = "SELECT
+                    l.MaLichHen,
+                    l.BienSoXe,
+                    l.LoaiXe,
+                    l.NgayHen,
+                    l.GioHen,
+                    l.TrangThai,
+                    l.GhiChu,
+                    d.TenDichVu,
+                    p.MaPhieuSC,
+                    p.NgayTiepNhan,
+                    p.TrangThai AS TrangThaiSuaChua
+                FROM lich_hen l
+                LEFT JOIN danh_muc_dich_vu d
+                    ON d.MaDichVu = l.MaDichVu
+                LEFT JOIN phieu_sua_chua p
+                    ON p.MaLichHen = l.MaLichHen
+                WHERE l.MaKhachHang = :customer
+                ORDER BY l.NgayHen DESC, l.GioHen DESC, l.MaLichHen DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':customer' => $customerId]);
+
         return $stmt->fetchAll();
     }
 
-    public function getRepairs($customerId)
+    /* ========================= PHIẾU SỬA CHỮA ========================= */
+
+    public function getRepairs(string $customerId): array
     {
-        $stmt = $this->conn->prepare(
-            "SELECT p.MaPhieuSC, p.BienSoXe, p.NgayTiepNhan,
-                    CASE WHEN p.TrangThai = 'Đang sửa' THEN 'Đang sửa chữa'
-                         ELSE p.TrangThai END AS TrangThai
-             FROM phieu_sua_chua p
-             INNER JOIN xe_may x ON p.BienSoXe = x.BienSoXe
-             WHERE x.MaKhachHang = :id
-             ORDER BY p.NgayTiepNhan DESC"
-        );
-        $stmt->execute([':id' => $customerId]);
+        $sql = "SELECT
+                    p.MaPhieuSC,
+                    p.BienSoXe,
+                    p.NgayTiepNhan,
+                    CASE
+                        WHEN p.TrangThai = 'Đang sửa'
+                        THEN 'Đang sửa chữa'
+                        ELSE p.TrangThai
+                    END AS TrangThai
+                FROM phieu_sua_chua p
+                INNER JOIN xe_may x
+                    ON x.BienSoXe = p.BienSoXe
+                WHERE x.MaKhachHang = :customer
+                ORDER BY p.NgayTiepNhan DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':customer' => $customerId]);
+
         return $stmt->fetchAll();
+    }
+
+    /* ========================= HÓA ĐƠN / THANH TOÁN =========================
+       Hóa đơn nằm trong bảng hoa_don.
+       Không có MaKhachHang trực tiếp trong hoa_don.
+       Khách hàng được xác định qua:
+       hoa_don -> phieu_sua_chua -> xe_may.
+    */
+
+    public function getInvoices(string $customerId): array
+    {
+        $sql = "SELECT
+                    h.MaHoaDon,
+                    h.MaPhieuSC,
+                    h.NgayLap,
+                    h.TienCong,
+                    h.TienPhuTung,
+                    h.TongThanhToan AS TongTien,
+                    h.GhiChu,
+                    h.TrangThaiThanhToan,
+                    h.HinhThucThanhToan AS PhuongThucThanhToan,
+                    h.NgayYeuCauThanhToan,
+                    h.NgayThanhToan,
+                    p.BienSoXe
+                FROM hoa_don h
+                INNER JOIN phieu_sua_chua p
+                    ON p.MaPhieuSC = h.MaPhieuSC
+                INNER JOIN xe_may x
+                    ON x.BienSoXe = p.BienSoXe
+                WHERE x.MaKhachHang = :customer
+                ORDER BY h.NgayLap DESC, h.MaHoaDon DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->execute([':customer' => $customerId]);
+
+        return $stmt->fetchAll();
+    }
+
+    public function requestInvoicePayment(
+        string $invoiceId,
+        string $customerId,
+        string $method
+    ): bool {
+        $stmt = $this->conn->prepare(
+            "UPDATE hoa_don h
+             INNER JOIN phieu_sua_chua p
+                ON p.MaPhieuSC = h.MaPhieuSC
+             INNER JOIN xe_may x
+                ON x.BienSoXe = p.BienSoXe
+             SET
+                h.TrangThaiThanhToan = 'Chờ xác nhận',
+                h.HinhThucThanhToan = :method,
+                h.NgayYeuCauThanhToan = NOW()
+             WHERE h.MaHoaDon = :invoice
+               AND x.MaKhachHang = :customer
+               AND h.TrangThaiThanhToan = 'Chưa thanh toán'"
+        );
+
+        $stmt->execute([
+            ':method' => $method,
+            ':invoice' => $invoiceId,
+            ':customer' => $customerId
+        ]);
+
+        return $stmt->rowCount() === 1;
     }
 }

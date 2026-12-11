@@ -1,196 +1,245 @@
-
 <?php
 
-require_once __DIR__ . "/../models/AdminModel.php";
+require_once __DIR__ . '/../models/AdminModel.php';
 
 class AdminController
 {
-    private $model;
+    private AdminModel $model;
+
+    private const ROLES = [
+        'Quản lý',
+        'Lễ tân',
+        'Thợ sửa xe'
+    ];
+
+    private const REPAIR_STATUSES = [
+        'Chờ kiểm tra',
+        'Đang sửa chữa',
+        'Chờ lấy xe',
+        'Hoàn thành'
+    ];
 
     public function __construct()
     {
         $this->model = new AdminModel();
     }
 
-    // ==============================
-    // ĐĂNG NHẬP
-    // ==============================
-    public function login()
+    /* ========================= ĐĂNG NHẬP ========================= */
+
+    public function login(): void
     {
-        if (isset($_SESSION['admin'])) {
+        if (!empty($_SESSION['admin'])) {
             $this->redirectByRole();
         }
 
-        $error = "";
+        $error = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $username = trim($_POST['username'] ?? '');
-            $password = $_POST['password'] ?? '';
+            $password = (string)($_POST['password'] ?? '');
 
             if ($username === '' || $password === '') {
-                $error = "Vui lòng nhập đầy đủ tài khoản và mật khẩu.";
+                $error = 'Vui lòng nhập đầy đủ tài khoản và mật khẩu.';
             } else {
-                $admin = $this->model->login($username);
+                try {
+                    $staff = $this->model->login($username);
 
-                if (!$admin) {
-                    $error = "Tên đăng nhập hoặc mật khẩu không chính xác.";
+                    if ($staff && (int)$staff['TrangThai'] !== 1) {
+                        $error = 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản lý.';
+                    } elseif (
+                        $staff &&
+                        password_verify($password, $staff['MatKhauHash'])
+                    ) {
+                        session_regenerate_id(true);
 
-                } elseif ((int)$admin['TrangThai'] === 0) {
-                    $error = "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản lý.";
+                        $_SESSION['admin'] = [
+                            'id' => $staff['MaNhanVien'],
+                            'name' => $staff['HoTen'],
+                            'username' => $staff['TenDangNhap'],
+                            'role' => $staff['ChucVu']
+                        ];
 
-                } elseif (!password_verify($password, $admin['MatKhauHash'])) {
-                    $error = "Tên đăng nhập hoặc mật khẩu không chính xác.";
-
-                } else {
-                    session_regenerate_id(true);
-
-                    $_SESSION['admin'] = [
-                        'id' => $admin['MaNhanVien'],
-                        'name' => $admin['HoTen'],
-                        'username' => $admin['TenDangNhap'],
-                        'role' => $admin['ChucVu']
-                    ];
-
-                    $this->ensureCsrfToken();
-                    $this->redirectByRole();
+                        $this->ensureCsrfToken();
+                        $this->redirectByRole();
+                    } else {
+                        $error = 'Tên đăng nhập hoặc mật khẩu không chính xác.';
+                    }
+                } catch (Throwable $e) {
+                    error_log('Admin login: ' . $e->getMessage());
+                    $error = 'Không thể đăng nhập lúc này. Vui lòng thử lại sau.';
                 }
             }
         }
 
-        $this->render("admin/login", [
+        $this->render('admin/login', [
             'error' => $error
         ]);
     }
 
-    // Chuyển trang theo chức vụ
-    private function redirectByRole()
+    private function redirectByRole(): void
     {
         $role = $_SESSION['admin']['role'] ?? '';
 
-        if ($role === 'Thợ sửa xe') {
-            header("Location: index.php?url=admin/mechanicDashboard");
-        } else {
-            header("Location: index.php?url=admin/dashboard");
-        }
+        $url = $role === 'Thợ sửa xe'
+            ? 'index.php?url=admin/mechanicDashboard'
+            : 'index.php?url=admin/dashboard';
 
+        header('Location: ' . $url);
         exit;
     }
 
-    // ==============================
-    // DASHBOARD QUẢN LÝ / LỄ TÂN
-    // ==============================
-    public function dashboard()
+    /* ========================= DASHBOARD ========================= */
+
+    public function dashboard(): void
     {
         $this->checkRoles(['Quản lý', 'Lễ tân']);
         $this->ensureCsrfToken();
 
-        $data = [
+        $this->render('admin/dashboard', [
             'total' => $this->model->countAllRepairs(),
             'waiting' => $this->model->countWaiting(),
             'inProgress' => $this->model->countInProgress(),
             'completed' => $this->model->countCompleted(),
             'repairs' => $this->model->getAllRepairs(),
-            'bookings' => $this->model->getAllBookings()
-        ];
 
-        $this->render("admin/dashboard", $data);
+            // Danh sách thợ được truyền sang giao diện để phân công.
+            'mechanics' => $this->model->getMechanics(),
+
+            'bookings' => $this->model->getAllBookings(),
+            'invoices' => $this->model->getAllInvoices()
+        ]);
     }
 
-    // ==============================
-    // DASHBOARD THỢ SỬA XE
-    // ==============================
-    public function mechanicDashboard()
+    /* ========================= DASHBOARD THỢ ========================= */
+
+    public function mechanicDashboard(): void
     {
         $this->checkRoles(['Thợ sửa xe']);
         $this->ensureCsrfToken();
 
-        $staffId = $_SESSION['admin']['id'];
-
-        $repairs = $this->model->getRepairsByMechanic($staffId);
-
         $this->render('admin/mechanic', [
-            'repairs' => $repairs
+            'repairs' => $this->model->getRepairsByMechanic(
+                $_SESSION['admin']['id']
+            )
         ]);
     }
 
-    // ==============================
-    // CẬP NHẬT TRẠNG THÁI PHIẾU
-    // ==============================
-    public function updateStatus()
+    /* ========================= CẬP NHẬT TRẠNG THÁI ========================= */
+
+    public function updateStatus(): void
     {
         $this->checkRoles(['Quản lý', 'Thợ sửa xe']);
         $this->checkPostAndCsrf();
 
         $repairId = trim($_POST['repair_id'] ?? '');
-        $status = $_POST['status'] ?? '';
-
-        $allowedStatuses = [
-            'Chờ kiểm tra',
-            'Đang sửa chữa',
-            'Đang sửa',
-            'Chờ lấy xe',
-            'Hoàn thành'
-        ];
+        $status = trim($_POST['status'] ?? '');
 
         if (
-            $repairId !== '' &&
-            in_array($status, $allowedStatuses, true)
+            $repairId === '' ||
+            !in_array($status, self::REPAIR_STATUSES, true)
         ) {
-            $role = $_SESSION['admin']['role'];
-
-            if ($role === 'Thợ sửa xe') {
-                // Thợ chỉ được cập nhật phiếu được giao cho mình
-                $this->model->updateStatusByMechanic(
+            $this->setAdminMessage(
+                'error',
+                'Thông tin cập nhật trạng thái không hợp lệ.'
+            );
+        } else {
+            if (($_SESSION['admin']['role'] ?? '') === 'Thợ sửa xe') {
+                $ok = $this->model->updateStatusByMechanic(
                     $repairId,
                     $status,
                     $_SESSION['admin']['id']
                 );
-
-                header("Location: index.php?url=admin/mechanicDashboard");
-                exit;
+            } else {
+                $ok = $this->model->updateStatus(
+                    $repairId,
+                    $status
+                );
             }
 
-            // Quản lý được cập nhật mọi phiếu
-            $this->model->updateStatus($repairId, $status);
+            $this->setAdminMessage(
+                $ok ? 'success' : 'error',
+                $ok
+                    ? 'Đã cập nhật trạng thái phiếu sửa chữa.'
+                    : 'Không thể cập nhật phiếu sửa chữa.'
+            );
         }
 
-        header("Location: index.php?url=admin/dashboard#repair-list");
-        exit;
+        $target = (($_SESSION['admin']['role'] ?? '') === 'Thợ sửa xe')
+            ? 'admin/mechanicDashboard'
+            : 'admin/dashboard#repair-list';
+
+        $this->redirect($target);
     }
 
-    // ==============================
-    // XÁC NHẬN LỊCH HẸN
-    // ==============================
-    public function confirmBooking()
+    /* ========================= PHÂN CÔNG THỢ ========================= */
+
+public function assignMechanic(): void
+{
+    // Quản lý và Lễ tân đều được quyền phân công thợ.
+    $this->checkRoles(['Quản lý', 'Lễ tân']);
+    $this->checkPostAndCsrf();
+
+    $repairId = trim($_POST['repair_id'] ?? '');
+    $mechanicId = trim($_POST['mechanic_id'] ?? '');
+
+    try {
+        if ($repairId === '' || $mechanicId === '') {
+            throw new RuntimeException(
+                'Vui lòng chọn phiếu sửa chữa và thợ phụ trách.'
+            );
+        }
+
+        $ok = $this->model->assignMechanic(
+            $repairId,
+            $mechanicId
+        );
+
+        if (!$ok) {
+            throw new RuntimeException(
+                'Không thể phân công thợ cho phiếu này.'
+            );
+        }
+
+        $this->setAdminMessage(
+            'success',
+            "Đã phân công thợ cho phiếu {$repairId} thành công."
+        );
+
+    } catch (Throwable $e) {
+        error_log('assignMechanic: ' . $e->getMessage());
+
+        $this->setAdminMessage(
+            'error',
+            $e->getMessage()
+        );
+    }
+
+    $this->redirect('admin/dashboard#repair-list');
+}
+
+    /* ========================= LỊCH HẸN ========================= */
+
+    public function confirmBooking(): void
     {
         $this->checkRoles(['Quản lý', 'Lễ tân']);
         $this->checkPostAndCsrf();
 
         $bookingId = (int)($_POST['booking_id'] ?? 0);
 
-        if (
-            $bookingId > 0 &&
-            $this->model->confirmBooking($bookingId)
-        ) {
-            $_SESSION['admin_message'] = [
-                'type' => 'success',
-                'text' => 'Đã xác nhận lịch hẹn thành công.'
-            ];
-        } else {
-            $_SESSION['admin_message'] = [
-                'type' => 'error',
-                'text' => 'Không thể xác nhận lịch hẹn. Có thể lịch đã được xử lý.'
-            ];
-        }
+        $ok = $bookingId > 0 &&
+            $this->model->confirmBooking($bookingId);
 
-        header("Location: index.php?url=admin/dashboard#booking-list");
-        exit;
+        $this->setAdminMessage(
+            $ok ? 'success' : 'error',
+            $ok
+                ? 'Đã xác nhận lịch hẹn thành công.'
+                : 'Không thể xác nhận lịch hẹn.'
+        );
+
+        $this->redirect('admin/dashboard#booking-list');
     }
 
-    // ==============================
-    // TIẾP NHẬN XE
-    // ==============================
-    public function receiveBooking()
+    public function receiveBooking(): void
     {
         $this->checkRoles(['Quản lý', 'Lễ tân']);
         $this->checkPostAndCsrf();
@@ -199,7 +248,7 @@ class AdminController
 
         try {
             if ($bookingId <= 0) {
-                throw new RuntimeException("Mã lịch hẹn không hợp lệ.");
+                throw new RuntimeException('Mã lịch hẹn không hợp lệ.');
             }
 
             $repairId = $this->model->receiveBooking(
@@ -207,181 +256,280 @@ class AdminController
                 $_SESSION['admin']['id']
             );
 
-            $_SESSION['admin_message'] = [
-                'type' => 'success',
-                'text' => "Tiếp nhận xe thành công. Đã tạo phiếu {$repairId}."
-            ];
+            $this->setAdminMessage(
+                'success',
+                "Tiếp nhận xe thành công. Đã tạo phiếu {$repairId}."
+            );
         } catch (Throwable $e) {
-            error_log("receiveBooking: " . $e->getMessage());
+            error_log('receiveBooking: ' . $e->getMessage());
 
-            $_SESSION['admin_message'] = [
-                'type' => 'error',
-                'text' => $e->getMessage()
-            ];
+            $this->setAdminMessage(
+                'error',
+                $e->getMessage()
+            );
         }
 
-        header("Location: index.php?url=admin/dashboard#booking-list");
-        exit;
+        $this->redirect('admin/dashboard#booking-list');
     }
 
-    // ==============================
-    // QUẢN LÝ NHÂN VIÊN
-    // ==============================
-    public function staff()
+    /* ========================= HÓA ĐƠN ========================= */
+
+    public function createInvoice(): void
+    {
+        $this->checkRoles(['Quản lý', 'Lễ tân']);
+        $this->checkPostAndCsrf();
+
+        $repairId = trim($_POST['repair_id'] ?? '');
+        $laborRaw = trim((string)($_POST['labor'] ?? ''));
+        $partsRaw = trim((string)($_POST['parts'] ?? ''));
+        $note = trim($_POST['note'] ?? '');
+
+        try {
+            if (
+                $repairId === '' ||
+                $laborRaw === '' ||
+                $partsRaw === '' ||
+                !is_numeric($laborRaw) ||
+                !is_numeric($partsRaw)
+            ) {
+                throw new RuntimeException(
+                    'Vui lòng nhập mã phiếu và chi phí hợp lệ.'
+                );
+            }
+
+            $labor = (float)$laborRaw;
+            $parts = (float)$partsRaw;
+
+            if (
+                $labor < 0 ||
+                $parts < 0 ||
+                $labor > 1000000000 ||
+                $parts > 1000000000
+            ) {
+                throw new RuntimeException(
+                    'Chi phí phải từ 0 đến 1.000.000.000 đồng.'
+                );
+            }
+
+            if ($this->length($note) > 500) {
+                throw new RuntimeException(
+                    'Ghi chú không được vượt quá 500 ký tự.'
+                );
+            }
+
+            $invoiceId = $this->model->createRepairInvoice(
+                $repairId,
+                $_SESSION['admin']['id'],
+                $labor,
+                $parts,
+                $note
+            );
+
+            $this->setAdminMessage(
+                'success',
+                "Đã tạo hóa đơn {$invoiceId} thành công."
+            );
+        } catch (Throwable $e) {
+            error_log('createInvoice: ' . $e->getMessage());
+
+            $this->setAdminMessage(
+                'error',
+                $e->getMessage()
+            );
+        }
+
+        $this->redirect('admin/dashboard#invoice-list');
+    }
+
+    public function confirmInvoicePayment(): void
+    {
+        $this->checkRoles(['Quản lý', 'Lễ tân']);
+        $this->checkPostAndCsrf();
+
+        $invoiceId = trim($_POST['invoice_id'] ?? '');
+
+        $ok = $invoiceId !== '' &&
+            $this->model->confirmInvoicePayment($invoiceId);
+
+        $this->setAdminMessage(
+            $ok ? 'success' : 'error',
+            $ok
+                ? "Đã xác nhận thanh toán hóa đơn {$invoiceId}."
+                : 'Không thể xác nhận thanh toán hóa đơn.'
+        );
+
+        $this->redirect('admin/dashboard#invoice-list');
+    }
+
+    /* ========================= QUẢN LÝ NHÂN VIÊN ========================= */
+
+    public function staff(): void
     {
         $this->checkManager();
         $this->ensureCsrfToken();
 
-        $staff = $this->model->getAllStaff();
-
         $this->render('admin/staff', [
-            'staff' => $staff
+            'staff' => $this->model->getAllStaff()
         ]);
     }
 
-    // Thêm nhân viên
-    public function createStaff()
+    public function createStaff(): void
     {
         $this->checkManager();
         $this->checkPostAndCsrf();
 
         $name = trim($_POST['name'] ?? '');
-        $phone = trim($_POST['phone'] ?? '');
-        $username = trim($_POST['username'] ?? '');
-        $password = $_POST['password'] ?? '';
-        $role = $_POST['role'] ?? '';
+        $phone = preg_replace(
+            '/[\s.\-]/',
+            '',
+            trim($_POST['phone'] ?? '')
+        );
 
-        $allowedRoles = [
-            'Quản lý',
-            'Lễ tân',
-            'Thợ sửa xe'
-        ];
+        $username = trim($_POST['username'] ?? '');
+        $password = (string)($_POST['password'] ?? '');
+        $role = trim($_POST['role'] ?? '');
 
         if (
-            $name === '' ||
+            $this->length($name) < 2 ||
+            $this->length($name) > 100 ||
             $username === '' ||
-            $password === '' ||
-            !in_array($role, $allowedRoles, true)
+            $this->length($username) > 50 ||
+            strlen($password) < 8 ||
+            !in_array($role, self::ROLES, true)
         ) {
-            $_SESSION['staff_message'] = 'Vui lòng nhập đầy đủ thông tin hợp lệ.';
-        } elseif (strlen($password) < 8) {
-            $_SESSION['staff_message'] = 'Mật khẩu phải có ít nhất 8 ký tự.';
-        } elseif ($this->model->usernameExists($username)) {
-            $_SESSION['staff_message'] = 'Tên đăng nhập đã tồn tại.';
+            $_SESSION['staff_message'] =
+                'Vui lòng nhập thông tin hợp lệ. Mật khẩu phải có ít nhất 8 ký tự.';
+        } elseif (
+            $phone !== '' &&
+            !preg_match('/^0\d{9}$/', $phone)
+        ) {
+            $_SESSION['staff_message'] =
+                'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.';
         } else {
             try {
-                $this->model->createStaff(
-                    $name,
-                    $phone,
-                    $username,
-                    $password,
-                    $role
-                );
+                if ($this->model->usernameExists($username)) {
+                    $_SESSION['staff_message'] =
+                        'Tên đăng nhập đã tồn tại.';
+                } else {
+                    $this->model->createStaff(
+                        $name,
+                        $phone,
+                        $username,
+                        $password,
+                        $role
+                    );
 
-                $_SESSION['staff_message'] = 'Thêm nhân viên thành công.';
+                    $_SESSION['staff_message'] =
+                        'Thêm nhân viên thành công.';
+                }
             } catch (Throwable $e) {
-                error_log($e->getMessage());
-                $_SESSION['staff_message'] = 'Không thể thêm nhân viên.';
+                error_log('createStaff: ' . $e->getMessage());
+
+                $_SESSION['staff_message'] =
+                    'Không thể thêm nhân viên.';
             }
         }
 
-        header('Location: index.php?url=admin/staff');
-        exit;
+        $this->redirect('admin/staff');
     }
 
-    // Cập nhật chức vụ
-    public function updateStaffRole()
+    public function updateStaffRole(): void
     {
         $this->checkManager();
         $this->checkPostAndCsrf();
 
         $id = trim($_POST['staff_id'] ?? '');
-        $role = $_POST['role'] ?? '';
-
-        $allowedRoles = [
-            'Quản lý',
-            'Lễ tân',
-            'Thợ sửa xe'
-        ];
+        $role = trim($_POST['role'] ?? '');
 
         if (
             $id !== '' &&
             $id !== $_SESSION['admin']['id'] &&
-            in_array($role, $allowedRoles, true)
+            in_array($role, self::ROLES, true)
         ) {
-            $this->model->updateStaffRole($id, $role);
+            $ok = $this->model->updateStaffRole($id, $role);
+
+            $_SESSION['staff_message'] = $ok
+                ? 'Đã cập nhật chức vụ nhân viên.'
+                : 'Không có thay đổi hoặc không tìm thấy nhân viên.';
+        } else {
+            $_SESSION['staff_message'] =
+                'Thông tin phân quyền không hợp lệ.';
         }
 
-        header('Location: index.php?url=admin/staff');
-        exit;
+        $this->redirect('admin/staff');
     }
 
-    // Khóa / mở khóa nhân viên
-    public function toggleStaffStatus()
+    public function toggleStaffStatus(): void
     {
         $this->checkManager();
         $this->checkPostAndCsrf();
 
         $id = trim($_POST['staff_id'] ?? '');
-        $status = (int)($_POST['status'] ?? -1);
+        $status = filter_var(
+            $_POST['status'] ?? null,
+            FILTER_VALIDATE_INT
+        );
 
         if (
             $id !== '' &&
             $id !== $_SESSION['admin']['id'] &&
             in_array($status, [0, 1], true)
         ) {
-            $this->model->updateStaffStatus($id, $status);
+            $ok = $this->model->updateStaffStatus($id, $status);
+
+            $_SESSION['staff_message'] = $ok
+                ? 'Đã cập nhật trạng thái tài khoản.'
+                : 'Không có thay đổi hoặc không tìm thấy nhân viên.';
+        } else {
+            $_SESSION['staff_message'] =
+                'Không thể khóa hoặc mở khóa tài khoản hiện tại.';
         }
 
-        header('Location: index.php?url=admin/staff');
-        exit;
+        $this->redirect('admin/staff');
     }
 
-    // ==============================
-    // KIỂM TRA ĐĂNG NHẬP VÀ PHÂN QUYỀN
-    // ==============================
+    /* ========================= BẢO MẬT ========================= */
 
-    private function checkLogin()
+    private function checkLogin(): void
     {
-        if (!isset($_SESSION['admin'])) {
-            header("Location: index.php?url=admin/login");
-            exit;
+        if (empty($_SESSION['admin']['id'])) {
+            $this->redirect('admin/login');
         }
     }
 
-    // Kiểm tra quyền theo chức vụ
-    private function checkRoles(array $roles)
+    private function checkRoles(array $roles): void
     {
         $this->checkLogin();
 
-        $role = $_SESSION['admin']['role'] ?? '';
-
-        if (!in_array($role, $roles, true)) {
+        if (!in_array(
+            $_SESSION['admin']['role'] ?? '',
+            $roles,
+            true
+        )) {
             http_response_code(403);
-            exit("Bạn không có quyền truy cập chức năng này.");
+            exit('Bạn không có quyền truy cập chức năng này.');
         }
     }
 
-    // Chỉ quản lý mới được thực hiện
-    private function checkManager()
+    private function checkManager(): void
     {
         $this->checkRoles(['Quản lý']);
     }
 
-    // Tạo CSRF token nếu chưa có
-    private function ensureCsrfToken()
+    private function ensureCsrfToken(): void
     {
         if (empty($_SESSION['csrf_token'])) {
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         }
     }
 
-    // Kiểm tra POST và CSRF
-    private function checkPostAndCsrf()
+    private function checkPostAndCsrf(): void
     {
+        $this->checkLogin();
+
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(405);
-            exit("Phương thức không được hỗ trợ.");
+            exit('Phương thức không được hỗ trợ.');
         }
 
         $token = $_POST['csrf_token'] ?? '';
@@ -391,48 +539,76 @@ class AdminController
             !hash_equals($_SESSION['csrf_token'], $token)
         ) {
             http_response_code(419);
-            exit("Yêu cầu không hợp lệ. Vui lòng tải lại trang.");
+            exit('Yêu cầu không hợp lệ. Vui lòng tải lại trang.');
         }
     }
 
-    // ==============================
-    // ĐĂNG XUẤT
-    // ==============================
-    public function logout()
+    private function setAdminMessage(
+        string $type,
+        string $text
+    ): void {
+        $_SESSION['admin_message'] = [
+            'type' => $type,
+            'text' => $text
+        ];
+    }
+
+    private function length(string $value): int
+    {
+        if (function_exists('mb_strlen')) {
+            return mb_strlen($value, 'UTF-8');
+        }
+
+        preg_match_all('/./us', $value, $matches);
+
+        return count($matches[0]);
+    }
+
+    private function redirect(string $url): void
+    {
+        header('Location: index.php?url=' . $url);
+        exit;
+    }
+
+    public function logout(): void
     {
         $_SESSION = [];
 
-        if (ini_get("session.use_cookies")) {
+        if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
 
-            setcookie(
-                session_name(),
-                '',
-                time() - 42000,
-                $params['path'],
-                $params['domain'],
-                $params['secure'],
-                $params['httponly']
-            );
+            setcookie(session_name(), '', [
+                'expires' => time() - 42000,
+                'path' => $params['path'],
+                'domain' => $params['domain'],
+                'secure' => $params['secure'],
+                'httponly' => $params['httponly'],
+                'samesite' => $params['samesite'] ?? 'Lax'
+            ]);
         }
 
         session_destroy();
 
-        header("Location: index.php?url=admin/login");
+        header('Location: index.php?url=admin/login');
         exit;
     }
 
-    // ==============================
-    // NẠP GIAO DIỆN
-    // ==============================
-    private function render($view, $data = [])
-    {
-        $viewFile = __DIR__ . "/../views/" . $view . ".php";
-        $layoutFile = __DIR__ . "/../views/layouts/admin.php";
+    private function render(
+        string $view,
+        array $data = []
+    ): void {
+        $viewFile = __DIR__ . '/../views/' . $view . '.php';
+        $layoutFile = __DIR__ . '/../views/layouts/admin.php';
 
-        if (!file_exists($viewFile)) {
-            die("Không tìm thấy giao diện: " . $viewFile);
+        if (
+            !is_file($viewFile) ||
+            !is_file($layoutFile)
+        ) {
+            http_response_code(500);
+            exit('Không tìm thấy giao diện quản trị.');
         }
+
+        $this->ensureCsrfToken();
 
         extract($data, EXTR_SKIP);
 
