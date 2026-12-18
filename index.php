@@ -25,6 +25,7 @@ if ($area === 'admin') {
         // Đăng nhập
         case 'admin/login':
             $adminController->login();
+            
             break;
 
         // Dashboard quản lý / lễ tân
