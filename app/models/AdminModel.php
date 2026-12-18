@@ -67,33 +67,44 @@ class AdminModel
 
     /* ========================= PHIẾU SỬA CHỮA ========================= */
 
-    public function getAllRepairs(): array
-    {
-        $sql = "SELECT
-                    p.MaPhieuSC,
-                    p.MaLichHen,
-                    p.BienSoXe,
-                    p.NgayTiepNhan,
-                    p.TrangThai,
-                    p.MaNhanVienTiepNhan,
-                    p.MaThoPhuTrach,
-                    kh.TenKhachHang,
-                    kh.SoDienThoai,
-                    nvNhan.HoTen AS TenNhanVienTiepNhan,
-                    nvTho.HoTen AS TenThoPhuTrach
-                FROM phieu_sua_chua p
-                INNER JOIN xe_may x
-                    ON x.BienSoXe = p.BienSoXe
-                INNER JOIN khach_hang kh
-                    ON kh.MaKhachHang = x.MaKhachHang
-                LEFT JOIN nhan_vien nvNhan
-                    ON nvNhan.MaNhanVien = p.MaNhanVienTiepNhan
-                LEFT JOIN nhan_vien nvTho
-                    ON nvTho.MaNhanVien = p.MaThoPhuTrach
-                ORDER BY p.NgayTiepNhan DESC, p.MaPhieuSC DESC";
+    
+public function getAllRepairs(): array
+{
+    $sql = "SELECT
+                p.MaPhieuSC,
+                p.MaLichHen,
+                p.BienSoXe,
+                p.NgayTiepNhan,
+                p.DuKienHoanThanh,
+                p.TrangThai,
+                p.MaNhanVienTiepNhan,
+                p.MaThoPhuTrach,
 
-        return $this->conn->query($sql)->fetchAll();
-    }
+                kh.TenKhachHang,
+                kh.SoDienThoai,
+
+                nvNhan.HoTen AS TenNhanVienTiepNhan,
+                nvTho.HoTen AS TenThoPhuTrach
+
+            FROM phieu_sua_chua p
+
+            INNER JOIN xe_may x
+                ON x.BienSoXe = p.BienSoXe
+
+            INNER JOIN khach_hang kh
+                ON kh.MaKhachHang = x.MaKhachHang
+
+            LEFT JOIN nhan_vien nvNhan
+                ON nvNhan.MaNhanVien = p.MaNhanVienTiepNhan
+
+            LEFT JOIN nhan_vien nvTho
+                ON nvTho.MaNhanVien = p.MaThoPhuTrach
+
+            ORDER BY p.NgayTiepNhan DESC, p.MaPhieuSC DESC";
+
+    return $this->conn->query($sql)->fetchAll();
+}
+
 
     /* ========================= PHÂN CÔNG THỢ ========================= */
 
@@ -179,33 +190,56 @@ class AdminModel
 
     /* ========================= LỊCH HẸN ========================= */
 
-    public function getAllBookings(): array
-    {
-        $sql = "SELECT
-                    l.MaLichHen,
-                    l.MaKhachHang,
-                    l.BienSoXe,
-                    l.LoaiXe,
-                    l.MaDichVu,
-                    l.NgayHen,
-                    l.GioHen,
-                    l.GhiChu,
-                    l.TrangThai,
-                    kh.TenKhachHang,
-                    kh.SoDienThoai,
-                    d.TenDichVu,
-                    p.MaPhieuSC
-                FROM lich_hen l
-                INNER JOIN khach_hang kh
-                    ON kh.MaKhachHang = l.MaKhachHang
-                LEFT JOIN danh_muc_dich_vu d
-                    ON d.MaDichVu = l.MaDichVu
-                LEFT JOIN phieu_sua_chua p
-                    ON p.MaLichHen = l.MaLichHen
-                ORDER BY l.NgayHen DESC, l.GioHen DESC";
+   
+public function getAllBookings(): array
+{
+    $sql = "SELECT
+                l.MaLichHen,
+                l.MaKhachHang,
+                l.BienSoXe,
+                l.LoaiXe,
+                l.MaDichVu,
+                l.NgayHen,
+                l.GioHen,
+                l.GhiChu,
+                l.TrangThai,
 
-        return $this->conn->query($sql)->fetchAll();
-    }
+                kh.TenKhachHang,
+                kh.SoDienThoai,
+
+                COALESCE(
+                    (
+                        SELECT GROUP_CONCAT(
+                            d2.TenDichVu
+                            ORDER BY d2.TenDichVu
+                            SEPARATOR ', '
+                        )
+                        FROM lich_hen_dich_vu ld
+                        INNER JOIN danh_muc_dich_vu d2
+                            ON d2.MaDichVu = ld.MaDichVu
+                        WHERE ld.MaLichHen = l.MaLichHen
+                    ),
+                    d.TenDichVu
+                ) AS TenDichVu,
+
+                p.MaPhieuSC
+
+            FROM lich_hen l
+
+            INNER JOIN khach_hang kh
+                ON kh.MaKhachHang = l.MaKhachHang
+
+            LEFT JOIN danh_muc_dich_vu d
+                ON d.MaDichVu = l.MaDichVu
+
+            LEFT JOIN phieu_sua_chua p
+                ON p.MaLichHen = l.MaLichHen
+
+            ORDER BY l.NgayHen DESC, l.GioHen DESC";
+
+    return $this->conn->query($sql)->fetchAll();
+}
+
 
     public function confirmBooking(int $bookingId): bool
     {
@@ -375,125 +409,538 @@ class AdminModel
         );
     }
 
-    public function updateStatus(
-        string $repairId,
-        string $status
-    ): bool {
+    
+
+public function updateStatus(
+    string $repairId,
+    string $status,
+    ?string $expectedFinish = null
+): bool {
+
+    $stmt = $this->conn->prepare(
+        "UPDATE phieu_sua_chua
+         SET
+            TrangThai = :status,
+            DuKienHoanThanh = :expected
+         WHERE MaPhieuSC = :id"
+    );
+
+    $stmt->execute([
+        ':status' => $status,
+        ':expected' => $expectedFinish,
+        ':id' => $repairId
+    ]);
+
+    return $stmt->rowCount() > 0;
+}
+
+
+public function updateStatusByMechanic(
+    string $repairId,
+    string $status,
+    string $staffId,
+    ?array $services = null,
+    ?array $parts = null
+): bool {
+    try {
+        $this->conn->beginTransaction();
+
+        // Kiểm tra phiếu có thuộc thợ này không.
+        $stmt = $this->conn->prepare(
+            "SELECT TrangThai
+             FROM phieu_sua_chua
+             WHERE MaPhieuSC = :repair
+               AND MaThoPhuTrach = :staff
+             FOR UPDATE"
+        );
+
+        $stmt->execute([
+            ':repair' => $repairId,
+            ':staff' => $staffId
+        ]);
+
+        $repair = $stmt->fetch();
+
+        if (!$repair) {
+            throw new RuntimeException(
+                'Phiếu không tồn tại hoặc không thuộc thợ này.'
+            );
+        }
+
+        // Không cho sửa chi tiết nếu hóa đơn đã được tạo.
+        $stmt = $this->conn->prepare(
+            "SELECT COUNT(*)
+             FROM hoa_don
+             WHERE MaPhieuSC = :repair"
+        );
+
+        $stmt->execute([':repair' => $repairId]);
+
+        if ((int)$stmt->fetchColumn() > 0) {
+            throw new RuntimeException(
+                'Phiếu đã có hóa đơn, không thể thay đổi chi tiết.'
+            );
+        }
+
+        // Chỉ cập nhật trạng thái.
+        if ($services === null && $parts === null) {
+            $stmt = $this->conn->prepare(
+                "UPDATE phieu_sua_chua
+                 SET TrangThai = :status
+                 WHERE MaPhieuSC = :repair
+                   AND MaThoPhuTrach = :staff"
+            );
+
+            $stmt->execute([
+                ':status' => $status,
+                ':repair' => $repairId,
+                ':staff' => $staffId
+            ]);
+
+            $this->conn->commit();
+            return true;
+        }
+
+        // Chỉ nhận các trạng thái hợp lệ.
+        $allowedStatuses = [
+            'Chờ kiểm tra',
+            'Đang sửa chữa',
+            'Chờ lấy xe',
+            'Hoàn thành'
+        ];
+
+        if (!in_array($status, $allowedStatuses, true)) {
+            throw new RuntimeException(
+                'Trạng thái sửa chữa không hợp lệ.'
+            );
+        }
+
+        if (!is_array($services) || !is_array($parts)) {
+            throw new RuntimeException(
+                'Dữ liệu dịch vụ hoặc phụ tùng không hợp lệ.'
+            );
+        }
+
+        // Lọc dịch vụ được chọn.
+        $serviceIds = array_values(array_unique(
+            array_filter(
+                array_map('strval', $services),
+                fn($id) => $id !== ''
+            )
+        ));
+
+        // Kiểm tra dịch vụ.
+        if (!empty($serviceIds)) {
+            $placeholders = implode(
+                ',',
+                array_fill(0, count($serviceIds), '?')
+            );
+
+            $check = $this->conn->prepare(
+                "SELECT MaDichVu
+                 FROM danh_muc_dich_vu
+                 WHERE HienThi = 1
+                   AND MaDichVu IN ($placeholders)"
+            );
+
+            $check->execute($serviceIds);
+
+            if (count($check->fetchAll(PDO::FETCH_COLUMN))
+                !== count($serviceIds)) {
+                throw new RuntimeException(
+                    'Có dịch vụ không hợp lệ.'
+                );
+            }
+        }
+
+        // Xử lý số lượng phụ tùng.
+        $partQuantities = [];
+
+        foreach ($parts as $partId => $quantity) {
+            $partId = trim((string)$partId);
+
+            if (
+                $partId === '' ||
+                filter_var($quantity, FILTER_VALIDATE_INT) === false
+            ) {
+                throw new RuntimeException(
+                    'Số lượng phụ tùng không hợp lệ.'
+                );
+            }
+
+            $quantity = (int)$quantity;
+
+            if ($quantity < 0) {
+                throw new RuntimeException(
+                    'Số lượng phụ tùng không được âm.'
+                );
+            }
+
+            if ($quantity > 0) {
+                $partQuantities[$partId] = $quantity;
+            }
+        }
+
+        if (empty($serviceIds) && empty($partQuantities)) {
+            throw new RuntimeException(
+                'Vui lòng chọn ít nhất một dịch vụ hoặc phụ tùng.'
+            );
+        }
+
+        // Khóa và lấy dữ liệu phụ tùng cũ.
+        $oldStmt = $this->conn->prepare(
+            "SELECT MaPhuTung, SoLuong
+             FROM chi_tiet_phu_tung_xuat
+             WHERE MaPhieuSC = :repair
+             FOR UPDATE"
+        );
+
+        $oldStmt->execute([':repair' => $repairId]);
+        $oldParts = $oldStmt->fetchAll();
+
+        // Hoàn lại kho số phụ tùng đã xuất trước đó.
+        foreach ($oldParts as $old) {
+            $restore = $this->conn->prepare(
+                "UPDATE phu_tung
+                 SET SoLuongTon = SoLuongTon + :qty
+                 WHERE MaPhuTung = :id"
+            );
+
+            $restore->execute([
+                ':qty' => $old['SoLuong'],
+                ':id' => $old['MaPhuTung']
+            ]);
+        }
+
+        // Xóa chi tiết cũ để thay bằng dữ liệu mới.
+        $stmt = $this->conn->prepare(
+            "DELETE FROM chi_tiet_sua_chua
+             WHERE MaPhieuSC = :repair"
+        );
+        $stmt->execute([':repair' => $repairId]);
+
+        $stmt = $this->conn->prepare(
+            "DELETE FROM chi_tiet_phu_tung_xuat
+             WHERE MaPhieuSC = :repair"
+        );
+        $stmt->execute([':repair' => $repairId]);
+
+        // Lưu dịch vụ và tiền công theo giá trong danh mục.
+        $serviceInsert = $this->conn->prepare(
+            "INSERT INTO chi_tiet_sua_chua
+                (MaPhieuSC, MaDichVu, TienCong)
+             SELECT
+                :repair,
+                MaDichVu,
+                DonGiaCong
+             FROM danh_muc_dich_vu
+             WHERE MaDichVu = :service
+               AND HienThi = 1"
+        );
+
+        foreach ($serviceIds as $serviceId) {
+            $serviceInsert->execute([
+                ':repair' => $repairId,
+                ':service' => $serviceId
+            ]);
+        }
+
+        // Xuất phụ tùng và trừ tồn kho.
+        foreach ($partQuantities as $partId => $quantity) {
+            $partStmt = $this->conn->prepare(
+                "SELECT DonGiaBan, SoLuongTon
+                 FROM phu_tung
+                 WHERE MaPhuTung = :id
+                 FOR UPDATE"
+            );
+
+            $partStmt->execute([':id' => $partId]);
+            $part = $partStmt->fetch();
+
+            if (!$part) {
+                throw new RuntimeException(
+                    "Không tìm thấy phụ tùng {$partId}."
+                );
+            }
+
+            if ((int)$part['SoLuongTon'] < $quantity) {
+                throw new RuntimeException(
+                    "Phụ tùng {$partId} không đủ số lượng tồn kho."
+                );
+            }
+
+            $price = (float)$part['DonGiaBan'];
+            $amount = $price * $quantity;
+
+            $insert = $this->conn->prepare(
+                "INSERT INTO chi_tiet_phu_tung_xuat
+                    (MaPhieuSC, MaPhuTung, SoLuong, ThanhTien)
+                 VALUES
+                    (:repair, :part, :qty, :amount)"
+            );
+
+            $insert->execute([
+                ':repair' => $repairId,
+                ':part' => $partId,
+                ':qty' => $quantity,
+                ':amount' => $amount
+            ]);
+
+                    $updateStock = $this->conn->prepare(
+                "UPDATE phu_tung
+                SET SoLuongTon = SoLuongTon - :qty1
+                WHERE MaPhuTung = :id
+                AND SoLuongTon >= :qty2"
+            );
+
+            $updateStock->execute([
+                ':qty1' => $quantity,
+                ':qty2' => $quantity,
+                ':id' => $partId
+            ]);
+            if ($updateStock->rowCount() !== 1) {
+                throw new RuntimeException(
+                    'Không thể cập nhật tồn kho phụ tùng.'
+                );
+            }
+        }
+
+        // Cập nhật trạng thái.
         $stmt = $this->conn->prepare(
             "UPDATE phieu_sua_chua
              SET TrangThai = :status
-             WHERE MaPhieuSC = :id"
+             WHERE MaPhieuSC = :repair"
         );
 
         $stmt->execute([
             ':status' => $status,
-            ':id' => $repairId
+            ':repair' => $repairId
         ]);
 
-        return $stmt->rowCount() > 0;
+        $this->conn->commit();
+
+        return true;
+
+    } catch (Throwable $e) {
+        if ($this->conn->inTransaction()) {
+            $this->conn->rollBack();
+        }
+
+        throw $e;
     }
+}
+
+
+
+
 
     /* ========================= HÓA ĐƠN ========================= */
 
-    public function createRepairInvoice(
-        string $repairId,
-        string $staffId,
-        float $labor,
-        float $parts,
-        string $note
-    ): string {
-        try {
-            $this->conn->beginTransaction();
+    
 
-            $stmt = $this->conn->prepare(
-                "SELECT MaPhieuSC, TrangThai
-                 FROM phieu_sua_chua
-                 WHERE MaPhieuSC = :id
-                 FOR UPDATE"
+public function createRepairInvoice(
+    string $repairId,
+    string $staffId,
+    string $note
+): string {
+    try {
+        $this->conn->beginTransaction();
+
+        // 1. Kiểm tra phiếu sửa chữa.
+        $stmt = $this->conn->prepare(
+            "SELECT MaPhieuSC, TrangThai
+             FROM phieu_sua_chua
+             WHERE MaPhieuSC = :id
+             FOR UPDATE"
+        );
+
+        $stmt->execute([':id' => $repairId]);
+        $repair = $stmt->fetch();
+
+        if (!$repair) {
+            throw new RuntimeException(
+                'Không tìm thấy phiếu sửa chữa.'
             );
-
-            $stmt->execute([':id' => $repairId]);
-            $repair = $stmt->fetch();
-
-            if (!$repair) {
-                throw new RuntimeException(
-                    'Không tìm thấy phiếu sửa chữa.'
-                );
-            }
-
-            if (!in_array(
-                $repair['TrangThai'],
-                ['Chờ lấy xe', 'Hoàn thành'],
-                true
-            )) {
-                throw new RuntimeException(
-                    'Phiếu chưa đủ điều kiện tạo hóa đơn.'
-                );
-            }
-
-            $stmt = $this->conn->prepare(
-                "SELECT MaHoaDon
-                 FROM hoa_don
-                 WHERE MaPhieuSC = :repair
-                 LIMIT 1"
-            );
-
-            $stmt->execute([':repair' => $repairId]);
-
-            if ($stmt->fetchColumn()) {
-                throw new RuntimeException(
-                    'Phiếu sửa chữa này đã có hóa đơn.'
-                );
-            }
-
-            $invoiceId = $this->generateInvoiceId();
-            $total = round($labor + $parts, 2);
-
-            $stmt = $this->conn->prepare(
-                "INSERT INTO hoa_don
-                    (
-                        MaHoaDon,
-                        MaPhieuSC,
-                        NgayLap,
-                        TienCong,
-                        TienPhuTung,
-                        TongThanhToan,
-                        GhiChu,
-                        TrangThaiThanhToan
-                    )
-                 VALUES
-                    (
-                        :invoice,
-                        :repair,
-                        NOW(),
-                        :labor,
-                        :parts,
-                        :total,
-                        :note,
-                        'Chưa thanh toán'
-                    )"
-            );
-
-            $stmt->execute([
-                ':invoice' => $invoiceId,
-                ':repair' => $repairId,
-                ':labor' => $labor,
-                ':parts' => $parts,
-                ':total' => $total,
-                ':note' => $note !== '' ? $note : null
-            ]);
-
-            $this->conn->commit();
-
-            return $invoiceId;
-        } catch (Throwable $e) {
-            if ($this->conn->inTransaction()) {
-                $this->conn->rollBack();
-            }
-
-            throw $e;
         }
+
+        if (!in_array(
+            $repair['TrangThai'],
+            ['Chờ lấy xe', 'Hoàn thành'],
+            true
+        )) {
+            throw new RuntimeException(
+                'Phiếu chưa đủ điều kiện tạo hóa đơn.'
+            );
+        }
+
+        // 2. Kiểm tra hóa đơn đã tồn tại.
+        $stmt = $this->conn->prepare(
+            "SELECT MaHoaDon
+             FROM hoa_don
+             WHERE MaPhieuSC = :repair
+             LIMIT 1"
+        );
+
+        $stmt->execute([':repair' => $repairId]);
+
+        if ($stmt->fetchColumn()) {
+            throw new RuntimeException(
+                'Phiếu sửa chữa này đã có hóa đơn.'
+            );
+        }
+
+        // 3. Lấy dịch vụ sửa chữa.
+        $stmt = $this->conn->prepare(
+            "SELECT
+                dv.TenDichVu,
+                ct.TienCong
+             FROM chi_tiet_sua_chua ct
+             INNER JOIN danh_muc_dich_vu dv
+                ON dv.MaDichVu = ct.MaDichVu
+             WHERE ct.MaPhieuSC = :repair"
+        );
+
+        $stmt->execute([':repair' => $repairId]);
+        $laborDetails = $stmt->fetchAll();
+
+        // 4. Lấy phụ tùng xuất.
+        $stmt = $this->conn->prepare(
+            "SELECT
+                pt.TenPhuTung,
+                ct.SoLuong,
+                ct.ThanhTien
+             FROM chi_tiet_phu_tung_xuat ct
+             INNER JOIN phu_tung pt
+                ON pt.MaPhuTung = ct.MaPhuTung
+             WHERE ct.MaPhieuSC = :repair"
+        );
+
+        $stmt->execute([':repair' => $repairId]);
+        $partsDetails = $stmt->fetchAll();
+
+        if (empty($laborDetails) && empty($partsDetails)) {
+            throw new RuntimeException(
+                'Phiếu chưa có dịch vụ sửa chữa hoặc phụ tùng xuất.'
+            );
+        }
+
+        // 5. Tính tiền tự động.
+        $labor = 0;
+        $parts = 0;
+
+        foreach ($laborDetails as $item) {
+            $labor += (float)$item['TienCong'];
+        }
+
+        foreach ($partsDetails as $item) {
+            $parts += (float)$item['ThanhTien'];
+        }
+
+        $total = $labor + $parts;
+
+        // 6. Sinh mã hóa đơn.
+        $invoiceId = $this->generateInvoiceId();
+
+        // 7. Lưu hóa đơn.
+        $stmt = $this->conn->prepare(
+            "INSERT INTO hoa_don
+                (
+                    MaHoaDon,
+                    MaPhieuSC,
+                    NgayLap,
+                    TienCong,
+                    TienPhuTung,
+                    TongThanhToan,
+                    GhiChu,
+                    TrangThaiThanhToan
+                )
+             VALUES
+                (
+                    :invoice,
+                    :repair,
+                    NOW(),
+                    :labor,
+                    :parts,
+                    :total,
+                    :note,
+                    'Chưa thanh toán'
+                )"
+        );
+
+        $stmt->execute([
+            ':invoice' => $invoiceId,
+            ':repair' => $repairId,
+            ':labor' => $labor,
+            ':parts' => $parts,
+            ':total' => $total,
+            ':note' => $note !== '' ? $note : null
+        ]);
+
+        // 8. Lưu chi tiết hóa đơn.
+        $detailStmt = $this->conn->prepare(
+            "INSERT INTO chi_tiet_hoa_don
+                (
+                    MaHoaDon,
+                    LoaiChiTiet,
+                    TenChiTiet,
+                    SoLuong,
+                    DonGia,
+                    ThanhTien
+                )
+             VALUES
+                (
+                    :invoice,
+                    :type,
+                    :name,
+                    :qty,
+                    :price,
+                    :amount
+                )"
+        );
+
+        // Dịch vụ sửa chữa.
+        foreach ($laborDetails as $item) {
+            $price = (float)$item['TienCong'];
+
+            $detailStmt->execute([
+                ':invoice' => $invoiceId,
+                ':type' => 'Sửa chữa',
+                ':name' => $item['TenDichVu'],
+                ':qty' => 1,
+                ':price' => $price,
+                ':amount' => $price
+            ]);
+        }
+
+        // Phụ tùng.
+        foreach ($partsDetails as $item) {
+            $qty = (int)$item['SoLuong'];
+            $amount = (float)$item['ThanhTien'];
+
+            $detailStmt->execute([
+                ':invoice' => $invoiceId,
+                ':type' => 'Phụ tùng',
+                ':name' => $item['TenPhuTung'],
+                ':qty' => $qty,
+                ':price' => $qty > 0 ? $amount / $qty : 0,
+                ':amount' => $amount
+            ]);
+        }
+
+        $this->conn->commit();
+
+        return $invoiceId;
+
+    } catch (Throwable $e) {
+        if ($this->conn->inTransaction()) {
+            $this->conn->rollBack();
+        }
+
+        throw $e;
     }
+}
+
+
 
     private function generateInvoiceId(): string
     {
@@ -519,35 +966,65 @@ class AdminModel
         );
     }
 
-    public function getAllInvoices(): array
-    {
-        $sql = "SELECT
-                    h.MaHoaDon,
-                    h.MaPhieuSC,
-                    h.NgayLap,
-                    h.TienCong,
-                    h.TienPhuTung,
-                    h.TongThanhToan AS TongTien,
-                    h.GhiChu,
-                    h.TrangThaiThanhToan,
-                    h.HinhThucThanhToan AS PhuongThucThanhToan,
-                    h.NgayYeuCauThanhToan,
-                    h.NgayThanhToan,
-                    kh.MaKhachHang,
-                    kh.TenKhachHang,
-                    kh.SoDienThoai,
-                    p.BienSoXe
-                FROM hoa_don h
-                INNER JOIN phieu_sua_chua p
-                    ON p.MaPhieuSC = h.MaPhieuSC
-                INNER JOIN xe_may x
-                    ON x.BienSoXe = p.BienSoXe
-                INNER JOIN khach_hang kh
-                    ON kh.MaKhachHang = x.MaKhachHang
-                ORDER BY h.NgayLap DESC";
+   
+public function getAllInvoices(): array
+{
+    $sql = "SELECT
+                h.MaHoaDon,
+                h.MaPhieuSC,
+                h.NgayLap,
+                h.TienCong,
+                h.TienPhuTung,
+                h.TongThanhToan AS TongTien,
+                h.GhiChu,
+                h.TrangThaiThanhToan,
+                h.HinhThucThanhToan AS PhuongThucThanhToan,
+                h.NgayYeuCauThanhToan,
+                h.NgayThanhToan,
 
-        return $this->conn->query($sql)->fetchAll();
-    }
+                kh.MaKhachHang,
+                kh.TenKhachHang,
+                kh.SoDienThoai,
+
+                p.BienSoXe,
+
+                (
+                    SELECT GROUP_CONCAT(
+                        CONCAT(
+                            ct.LoaiChiTiet,
+                            ': ',
+                            ct.TenChiTiet,
+                            ' | SL: ',
+                            ct.SoLuong,
+                            ' | Đơn giá: ',
+                            FORMAT(ct.DonGia, 0),
+                            ' đ',
+                            ' | Thành tiền: ',
+                            FORMAT(ct.ThanhTien, 0),
+                            ' đ'
+                        )
+                        SEPARATOR '\\n'
+                    )
+                    FROM chi_tiet_hoa_don ct
+                    WHERE ct.MaHoaDon = h.MaHoaDon
+                ) AS ChiTietHoaDon
+
+            FROM hoa_don h
+
+            INNER JOIN phieu_sua_chua p
+                ON p.MaPhieuSC = h.MaPhieuSC
+
+            INNER JOIN xe_may x
+                ON x.BienSoXe = p.BienSoXe
+
+            INNER JOIN khach_hang kh
+                ON kh.MaKhachHang = x.MaKhachHang
+
+            ORDER BY h.NgayLap DESC";
+
+    return $this->conn->query($sql)->fetchAll();
+}
+
 
     public function confirmInvoicePayment(string $invoiceId): bool
     {
@@ -700,47 +1177,112 @@ class AdminModel
 
     /* ========================= KHU VỰC THỢ ========================= */
 
+    
+   
     public function getRepairsByMechanic(string $staffId): array
     {
         $sql = "SELECT
                     p.MaPhieuSC,
                     p.BienSoXe,
                     p.NgayTiepNhan,
+                    p.DuKienHoanThanh,
                     p.TrangThai,
-                    kh.TenKhachHang,
-                    kh.SoDienThoai
+                    l.MaLichHen,
+                    l.MaDichVu
                 FROM phieu_sua_chua p
-                INNER JOIN xe_may x
-                    ON x.BienSoXe = p.BienSoXe
-                INNER JOIN khach_hang kh
-                    ON kh.MaKhachHang = x.MaKhachHang
+                LEFT JOIN lich_hen l
+                    ON l.MaLichHen = p.MaLichHen
                 WHERE p.MaThoPhuTrach = :staff
                 ORDER BY p.NgayTiepNhan DESC";
 
         $stmt = $this->conn->prepare($sql);
         $stmt->execute([':staff' => $staffId]);
 
-        return $stmt->fetchAll();
+        $repairs = $stmt->fetchAll();
+
+        // Danh sách dịch vụ đang hoạt động.
+        $services = $this->conn->query(
+            "SELECT MaDichVu, TenDichVu, DonGiaCong
+            FROM danh_muc_dich_vu
+            WHERE HienThi = 1
+            ORDER BY TenDichVu"
+        )->fetchAll();
+
+        // Danh sách phụ tùng.
+        $parts = $this->conn->query(
+            "SELECT MaPhuTung, TenPhuTung, DonGiaBan, SoLuongTon
+            FROM phu_tung
+            ORDER BY TenPhuTung"
+        )->fetchAll();
+
+        foreach ($repairs as &$repair) {
+            $repairId = $repair['MaPhieuSC'];
+
+            // Dịch vụ đã ghi nhận.
+            $detailStmt = $this->conn->prepare(
+                "SELECT MaDichVu
+                FROM chi_tiet_sua_chua
+                WHERE MaPhieuSC = :repair"
+            );
+
+            $detailStmt->execute([':repair' => $repairId]);
+
+            $repair['SelectedServices'] = $detailStmt->fetchAll(
+                PDO::FETCH_COLUMN
+            );
+
+            // Dịch vụ khách đã đặt.
+            $requested = [];
+
+            if (!empty($repair['MaLichHen'])) {
+                $requestStmt = $this->conn->prepare(
+                    "SELECT MaDichVu
+                    FROM lich_hen_dich_vu
+                    WHERE MaLichHen = :booking"
+                );
+
+                $requestStmt->execute([
+                    ':booking' => $repair['MaLichHen']
+                ]);
+
+                $requested = $requestStmt->fetchAll(
+                    PDO::FETCH_COLUMN
+                );
+            }
+
+            // Tương thích lịch hẹn cũ chỉ có một dịch vụ.
+            if (empty($requested) && !empty($repair['MaDichVu'])) {
+                $requested[] = $repair['MaDichVu'];
+            }
+
+            $repair['RequestedServices'] = $requested;
+
+            // Phụ tùng đã xuất.
+            $partStmt = $this->conn->prepare(
+                "SELECT MaPhuTung, SoLuong
+                FROM chi_tiet_phu_tung_xuat
+                WHERE MaPhieuSC = :repair"
+            );
+
+            $partStmt->execute([':repair' => $repairId]);
+
+            $selectedParts = [];
+
+            foreach ($partStmt->fetchAll() as $item) {
+                $selectedParts[$item['MaPhuTung']] =
+                    (int)$item['SoLuong'];
+            }
+
+            $repair['SelectedParts'] = $selectedParts;
+
+            $repair['ServiceCatalog'] = $services;
+            $repair['PartCatalog'] = $parts;
+        }
+
+        unset($repair);
+
+        return $repairs;
     }
 
-    public function updateStatusByMechanic(
-        string $repairId,
-        string $status,
-        string $staffId
-    ): bool {
-        $stmt = $this->conn->prepare(
-            "UPDATE phieu_sua_chua
-             SET TrangThai = :status
-             WHERE MaPhieuSC = :id
-               AND MaThoPhuTrach = :staff"
-        );  
 
-        $stmt->execute([
-            ':status' => $status,
-            ':id' => $repairId,
-            ':staff' => $staffId
-        ]);
-
-        return $stmt->rowCount() > 0;
-    }
 }

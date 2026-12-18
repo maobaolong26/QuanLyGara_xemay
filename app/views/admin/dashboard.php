@@ -537,83 +537,124 @@ function dashboardMoney($value): string
                                 </td>
 
                                 <!-- CẬP NHẬT TRẠNG THÁI -->
-                                <td>
+                                
+<!-- CẬP NHẬT TRẠNG THÁI -->
+<td>
 
-                                    <?php if (in_array($role, ['Quản lý', 'Thợ sửa xe'], true)): ?>
+    <?php if (in_array($role, ['Quản lý', 'Thợ sửa xe'], true)): ?>
 
-                                        <?php
-                                        $canMechanicUpdate =
-                                            $role !== 'Thợ sửa xe' ||
-                                            ($repair['MaThoPhuTrach'] ?? '') === ($_SESSION['admin']['id'] ?? '');
-                                        ?>
+        <?php
+        $canMechanicUpdate =
+            $role !== 'Thợ sửa xe' ||
+            ($repair['MaThoPhuTrach'] ?? '') === ($_SESSION['admin']['id'] ?? '');
+        ?>
 
-                                        <?php if ($canMechanicUpdate): ?>
+        <?php if ($canMechanicUpdate): ?>
 
-                                            <form
-                                                method="POST"
-                                                action="index.php?url=admin/updateStatus"
-                                                class="status-form"
-                                            >
+            <form
+                method="POST"
+                action="index.php?url=admin/updateStatus"
+                class="status-form"
+            >
 
-                                                <input
-                                                    type="hidden"
-                                                    name="csrf_token"
-                                                    value="<?= dashboardEscape($csrf) ?>"
-                                                >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="<?= dashboardEscape($csrf) ?>"
+                >
 
-                                                <input
-                                                    type="hidden"
-                                                    name="repair_id"
-                                                    value="<?= dashboardEscape($repair['MaPhieuSC']) ?>"
-                                                >
+                <input
+                    type="hidden"
+                    name="repair_id"
+                    value="<?= dashboardEscape($repair['MaPhieuSC']) ?>"
+                >
 
-                                                <select name="status" required>
+                <!-- Trạng thái sửa chữa -->
+                <select name="status" required>
 
-                                                    <?php
-                                                    $statuses = [
-                                                        'Chờ kiểm tra',
-                                                        'Đang sửa chữa',
-                                                        'Chờ lấy xe',
-                                                        'Hoàn thành'
-                                                    ];
-                                                    ?>
+                    <?php
+                    $statuses = [
+                        'Chờ kiểm tra',
+                        'Đang sửa chữa',
+                        'Chờ lấy xe',
+                        'Hoàn thành'
+                    ];
+                    ?>
 
-                                                    <?php foreach ($statuses as $status): ?>
+                    <?php foreach ($statuses as $status): ?>
 
-                                                        <option
-                                                            value="<?= dashboardEscape($status) ?>"
-                                                            <?= $repairStatus === $status ? 'selected' : '' ?>
-                                                        >
-                                                            <?= dashboardEscape($status) ?>
-                                                        </option>
+                        <option
+                            value="<?= dashboardEscape($status) ?>"
+                            <?= $repairStatus === $status ? 'selected' : '' ?>
+                        >
+                            <?= dashboardEscape($status) ?>
+                        </option>
 
-                                                    <?php endforeach; ?>
+                    <?php endforeach; ?>
 
-                                                </select>
+                </select>
 
-                                                <button type="submit" class="btn-update">
-                                                    Lưu
-                                                </button>
+                <!-- Thời gian dự kiến hoàn thành -->
+                <?php if ($role === 'Quản lý'): ?>
 
-                                            </form>
+                    <label style="
+                        display:block;
+                        margin-top:10px;
+                        margin-bottom:5px;
+                        font-weight:600;
+                        font-size:13px;
+                    ">
+                        Dự kiến sửa xe xong
+                    </label>
 
-                                        <?php else: ?>
+                    <input
+                        type="datetime-local"
+                        name="expected_finish"
+                        value="<?= !empty($repair['DuKienHoanThanh'])
+                            ? dashboardEscape(
+                                date(
+                                    'Y-m-d\TH:i',
+                                    strtotime($repair['DuKienHoanThanh'])
+                                )
+                            )
+                            : '' ?>"
+                        style="
+                            width:100%;
+                            padding:9px;
+                            margin-bottom:10px;
+                            border:1px solid #ccc;
+                            border-radius:5px;
+                            box-sizing:border-box;
+                        "
+                    >
 
-                                            <span class="muted">
-                                                Không phải phiếu được giao
-                                            </span>
+                <?php endif; ?>
 
-                                        <?php endif; ?>
+                <!-- Nút cập nhật -->
+                <button type="submit" class="btn-update">
+                    Lưu
+                </button>
 
-                                    <?php else: ?>
+            </form>
 
-                                        <span class="muted">
-                                            Chỉ quản lý và thợ được cập nhật
-                                        </span>
+        <?php else: ?>
 
-                                    <?php endif; ?>
+            <span class="muted">
+                Không phải phiếu được giao
+            </span>
 
-                                </td>
+        <?php endif; ?>
+
+    <?php else: ?>
+
+        <span class="muted">
+            Chỉ quản lý và thợ được cập nhật
+        </span>
+
+    <?php endif; ?>
+
+</td>
+
 
                             </tr>
 
@@ -650,325 +691,306 @@ function dashboardMoney($value): string
             <!-- DANH SÁCH HÓA ĐƠN -->
             <div class="table-responsive">
 
-                <table class="repair-table">
+              
+<table class="repair-table">
 
-                    <thead>
-                        <tr>
-                            <th>MÃ HÓA ĐƠN</th>
-                            <th>PHIẾU / BIỂN SỐ</th>
-                            <th>KHÁCH HÀNG</th>
-                            <th>TIỀN CÔNG</th>
-                            <th>PHỤ TÙNG</th>
-                            <th>TỔNG TIỀN</th>
-                            <th>THANH TOÁN</th>
-                            <th>THAO TÁC</th>
-                        </tr>
-                    </thead>
+    <thead>
+        <tr>
+            <th>MÃ HÓA ĐƠN</th>
+            <th>PHIẾU / BIỂN SỐ</th>
+            <th>KHÁCH HÀNG</th>
+            <th>TIỀN CÔNG</th>
+            <th>PHỤ TÙNG</th>
+            <th>CHI TIẾT HÓA ĐƠN</th>
+            <th>TỔNG TIỀN</th>
+            <th>THANH TOÁN</th>
+            <th>THAO TÁC</th>
+        </tr>
+    </thead>
 
-                    <tbody>
+    <tbody>
 
-                    <?php if (empty($invoices)): ?>
+    <?php if (empty($invoices)): ?>
 
-                        <tr>
-                            <td colspan="8" class="empty-data">
-                                Chưa có hóa đơn nào.
-                            </td>
-                        </tr>
+        <tr>
+            <td colspan="9" class="empty-data">
+                Chưa có hóa đơn nào.
+            </td>
+        </tr>
+
+    <?php else: ?>
+
+        <?php foreach ($invoices as $invoice): ?>
+
+            <tr>
+
+                <td>
+                    <strong>
+                        <?= dashboardEscape($invoice['MaHoaDon']) ?>
+                    </strong>
+                </td>
+
+                <td>
+                    <?= dashboardEscape($invoice['MaPhieuSC']) ?>
+                    <br>
+                    <small>
+                        <?= dashboardEscape($invoice['BienSoXe']) ?>
+                    </small>
+                </td>
+
+                <td>
+                    <?= dashboardEscape($invoice['TenKhachHang']) ?>
+                    <br>
+                    <small>
+                        <?= dashboardEscape($invoice['SoDienThoai']) ?>
+                    </small>
+                </td>
+
+                <td>
+                    <?= dashboardMoney($invoice['TienCong']) ?>
+                </td>
+
+                <td>
+                    <?= dashboardMoney($invoice['TienPhuTung']) ?>
+                </td>
+
+                <td style="min-width:300px;">
+
+                    <?php if (!empty($invoice['ChiTietHoaDon'])): ?>
+
+                        <div style="
+                            white-space:pre-line;
+                            font-size:13px;
+                            line-height:1.8;
+                        ">
+                            <?= dashboardEscape(
+                                $invoice['ChiTietHoaDon']
+                            ) ?>
+                        </div>
 
                     <?php else: ?>
 
-                        <?php foreach ($invoices as $invoice): ?>
-
-                            <tr>
-
-                                <td>
-                                    <strong>
-                                        <?= dashboardEscape($invoice['MaHoaDon']) ?>
-                                    </strong>
-                                </td>
-
-                                <td>
-                                    <?= dashboardEscape($invoice['MaPhieuSC']) ?>
-                                    <br>
-                                    <small>
-                                        <?= dashboardEscape($invoice['BienSoXe']) ?>
-                                    </small>
-                                </td>
-
-                                <td>
-                                    <?= dashboardEscape($invoice['TenKhachHang']) ?>
-                                    <br>
-                                    <small>
-                                        <?= dashboardEscape($invoice['SoDienThoai']) ?>
-                                    </small>
-                                </td>
-
-                                <td>
-                                    <?= dashboardMoney($invoice['TienCong']) ?>
-                                </td>
-
-                                <td>
-                                    <?= dashboardMoney($invoice['TienPhuTung']) ?>
-                                </td>
-
-                                <td>
-                                    <strong>
-                                        <?= dashboardMoney($invoice['TongTien']) ?>
-                                    </strong>
-                                </td>
-
-                                <td>
-                                    <?= dashboardEscape($invoice['TrangThaiThanhToan']) ?>
-
-                                    <?php if (!empty($invoice['PhuongThucThanhToan'])): ?>
-                                        <br>
-                                        <small>
-                                            <?= dashboardEscape($invoice['PhuongThucThanhToan']) ?>
-                                        </small>
-                                    <?php endif; ?>
-                                </td>
-
-                                <td>
-
-                                    <?php if (
-                                        $invoice['TrangThaiThanhToan'] === 'Chờ xác nhận'
-                                        && in_array($role, ['Quản lý', 'Lễ tân'], true)
-                                    ): ?>
-
-                                        <form
-                                            method="POST"
-                                            action="index.php?url=admin/confirmInvoicePayment"
-                                            onsubmit="return confirm('Xác nhận gara đã nhận đủ tiền cho hóa đơn này?');"
-                                        >
-
-                                            <input
-                                                type="hidden"
-                                                name="csrf_token"
-                                                value="<?= dashboardEscape($csrf) ?>"
-                                            >
-
-                                            <input
-                                                type="hidden"
-                                                name="invoice_id"
-                                                value="<?= dashboardEscape($invoice['MaHoaDon']) ?>"
-                                            >
-
-                                            <button type="submit" class="btn-update">
-                                                Xác nhận đã thu
-                                            </button>
-
-                                        </form>
-
-                                    <?php else: ?>
-
-                                        <span class="muted">
-                                            <?= $invoice['TrangThaiThanhToan'] === 'Đã thanh toán'
-                                                ? 'Đã hoàn tất'
-                                                : 'Chưa có yêu cầu' ?>
-                                        </span>
-
-                                    <?php endif; ?>
-
-                                </td>
-
-                            </tr>
-
-                        <?php endforeach; ?>
+                        <span class="muted">
+                            Chưa có chi tiết
+                        </span>
 
                     <?php endif; ?>
 
-                    </tbody>
+                </td>
 
-                </table>
+                <td>
+                    <strong>
+                        <?= dashboardMoney($invoice['TongTien']) ?>
+                    </strong>
+                </td>
+
+                <td>
+
+                    <?= dashboardEscape(
+                        $invoice['TrangThaiThanhToan']
+                    ) ?>
+
+                    <?php if (!empty($invoice['PhuongThucThanhToan'])): ?>
+
+                        <br>
+
+                        <small>
+                            <?= dashboardEscape(
+                                $invoice['PhuongThucThanhToan']
+                            ) ?>
+                        </small>
+
+                    <?php endif; ?>
+
+                </td>
+
+                <td>
+
+                    <?php if (
+                        $invoice['TrangThaiThanhToan'] === 'Chờ xác nhận'
+                        && in_array($role, ['Quản lý', 'Lễ tân'], true)
+                    ): ?>
+
+                        <form
+                            method="POST"
+                            action="index.php?url=admin/confirmInvoicePayment"
+                            onsubmit="return confirm('Xác nhận gara đã nhận đủ tiền cho hóa đơn này?');"
+                        >
+
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?= dashboardEscape($csrf) ?>"
+                            >
+
+                            <input
+                                type="hidden"
+                                name="invoice_id"
+                                value="<?= dashboardEscape($invoice['MaHoaDon']) ?>"
+                            >
+
+                            <button type="submit" class="btn-update">
+                                Xác nhận thanh toán
+                            </button>
+
+                        </form>
+
+                    <?php else: ?>
+
+                        <span class="muted">-</span>
+
+                    <?php endif; ?>
+
+                </td>
+
+            </tr>
+
+        <?php endforeach; ?>
+
+    <?php endif; ?>
+
+    </tbody>
+
+</table>
+
 
             </div>
 
 
-            <!-- TẠO HÓA ĐƠN -->
-            <?php if (in_array($role, ['Quản lý', 'Lễ tân'], true)): ?>
+           
+<!-- TẠO HÓA ĐƠN -->
+<?php if (in_array($role, ['Quản lý', 'Lễ tân'], true)): ?>
 
-                <h3 style="margin:24px 0 12px;">
-                    TẠO HÓA ĐƠN CHO PHIẾU ĐÃ SỬA XONG
-                </h3>
+    <h3 style="margin:24px 0 12px;">
+        TẠO HÓA ĐƠN CHO PHIẾU ĐÃ SỬA XONG
+    </h3>
 
-                <p style="color:#777;margin-bottom:15px;">
-                    Chỉ những xe ở trạng thái Chờ lấy xe hoặc Hoàn thành mới được tạo hóa đơn.
-                </p>
+    <p style="color:#777;margin-bottom:15px;">
+        Hóa đơn tự động lấy tiền công và phụ tùng từ chi tiết sửa chữa thực tế.
+    </p>
 
-                <div class="table-responsive">
+    <div class="table-responsive">
 
-                    <table class="repair-table">
+        <table class="repair-table">
 
-                        <thead>
-                            <tr>
-                                <th>MÃ PHIẾU</th>
-                                <th>KHÁCH HÀNG</th>
-                                <th>BIỂN SỐ</th>
-                                <th>TRẠNG THÁI XE</th>
-                                <th>CHI PHÍ HÓA ĐƠN</th>
-                            </tr>
-                        </thead>
+            <thead>
+                <tr>
+                    <th>MÃ PHIẾU</th>
+                    <th>KHÁCH HÀNG</th>
+                    <th>BIỂN SỐ</th>
+                    <th>TRẠNG THÁI XE</th>
+                    <th>GHI CHÚ</th>
+                    <th>THAO TÁC</th>
+                </tr>
+            </thead>
 
-                        <tbody>
+            <tbody>
 
-                        <?php
-                        $invoiceRepairIds = array_map(
-                            'strval',
-                            array_column($invoices, 'MaPhieuSC')
-                        );
+            <?php
+            $invoiceRepairIds = array_map(
+                'strval',
+                array_column($invoices, 'MaPhieuSC')
+            );
 
-                        $eligibleRepairs = array_filter(
-                            $repairs,
-                            function ($repair) use ($invoiceRepairIds) {
-                                return in_array(
-                                    $repair['TrangThai'],
-                                    ['Chờ lấy xe', 'Hoàn thành'],
-                                    true
-                                ) && !in_array(
-                                    (string)$repair['MaPhieuSC'],
-                                    $invoiceRepairIds,
-                                    true
-                                );
-                            }
-                        );
-                        ?>
+            $eligibleRepairs = array_filter(
+                $repairs,
+                function ($repair) use ($invoiceRepairIds) {
+                    return in_array(
+                        $repair['TrangThai'],
+                        ['Chờ lấy xe', 'Hoàn thành'],
+                        true
+                    ) && !in_array(
+                        (string)$repair['MaPhieuSC'],
+                        $invoiceRepairIds,
+                        true
+                    );
+                }
+            );
+            ?>
 
-                        <?php if (empty($eligibleRepairs)): ?>
+            <?php if (empty($eligibleRepairs)): ?>
 
-                            <tr>
-                                <td colspan="5" class="empty-data">
-                                    Không có phiếu đủ điều kiện tạo hóa đơn.
-                                </td>
-                            </tr>
+                <tr>
+                    <td colspan="6" class="empty-data">
+                        Không có phiếu đủ điều kiện tạo hóa đơn.
+                    </td>
+                </tr>
 
-                        <?php else: ?>
+            <?php else: ?>
 
-                            <?php foreach ($eligibleRepairs as $repair): ?>
+                <?php foreach ($eligibleRepairs as $repair): ?>
 
-                                <tr>
+                    <tr>
 
-                                    <td>
-                                        <?= dashboardEscape($repair['MaPhieuSC']) ?>
-                                    </td>
+                        <td>
+                            <?= dashboardEscape($repair['MaPhieuSC']) ?>
+                        </td>
 
-                                    <td>
-                                        <?= dashboardEscape($repair['TenKhachHang']) ?>
-                                    </td>
+                        <td>
+                            <?= dashboardEscape($repair['TenKhachHang']) ?>
+                        </td>
 
-                                    <td>
-                                        <?= dashboardEscape($repair['BienSoXe']) ?>
-                                    </td>
+                        <td>
+                            <?= dashboardEscape($repair['BienSoXe']) ?>
+                        </td>
 
-                                    <td>
-                                        <?= dashboardEscape($repair['TrangThai']) ?>
-                                    </td>
+                        <td>
+                            <?= dashboardEscape($repair['TrangThai']) ?>
+                        </td>
 
-                                    <td>
+                        <td>
+                            <form
+                                method="POST"
+                                action="index.php?url=admin/createInvoice"
+                                id="invoice-<?= dashboardEscape($repair['MaPhieuSC']) ?>"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="<?= dashboardEscape($csrf) ?>"
+                                >
 
-                                        <form
-                                            method="POST"
-                                            action="index.php?url=admin/createInvoice"
-                                            class="status-form invoice-form"
-                                            onsubmit="return confirm('Tạo hóa đơn cho phiếu <?= dashboardEscape($repair['MaPhieuSC']) ?>?');"
-                                        >
+                                <input
+                                    type="hidden"
+                                    name="repair_id"
+                                    value="<?= dashboardEscape($repair['MaPhieuSC']) ?>"
+                                >
 
-                                            <input
-                                                type="hidden"
-                                                name="csrf_token"
-                                                value="<?= dashboardEscape($csrf) ?>"
-                                            >
+                                <input
+                                    type="text"
+                                    name="note"
+                                    maxlength="500"
+                                    placeholder="Ghi chú hóa đơn"
+                                    style="padding:8px;width:180px;"
+                                >
+                            </form>
+                        </td>
 
-                                            <input
-                                                type="hidden"
-                                                name="repair_id"
-                                                value="<?= dashboardEscape($repair['MaPhieuSC']) ?>"
-                                            >
+                        <td>
+                            <button
+                                type="submit"
+                                form="invoice-<?= dashboardEscape($repair['MaPhieuSC']) ?>"
+                                class="btn-update"
+                                onclick="return confirm('Bạn có chắc muốn lập hóa đơn cho phiếu <?= dashboardEscape($repair['MaPhieuSC']) ?>?');"
+                            >
+                                Lập hóa đơn
+                            </button>
+                        </td>
 
-                                            <label>
-                                                Tiền công (VNĐ)
-                                                <input
-                                                    type="number"
-                                                    name="labor"
-                                                    class="invoice-cost"
-                                                    min="0"
-                                                    max="1000000000"
-                                                    step="1000"
-                                                    value="0"
-                                                    required
-                                                >
-                                            </label>
+                    </tr>
 
-                                            <label>
-                                                Tiền phụ tùng (VNĐ)
-                                                <input
-                                                    type="number"
-                                                    name="parts"
-                                                    class="invoice-cost"
-                                                    min="0"
-                                                    max="1000000000"
-                                                    step="1000"
-                                                    value="0"
-                                                    required
-                                                >
-                                            </label>
-
-                                            <label>
-                                                Ghi chú
-                                                <input
-                                                    type="text"
-                                                    name="note"
-                                                    maxlength="500"
-                                                    placeholder="Nội dung sửa chữa / phụ tùng"
-                                                >
-                                            </label>
-
-                                            <!-- HIỂN THỊ TỔNG TIỀN TỰ ĐỘNG -->
-                                            <div style="
-                                                margin:12px 0;
-                                                padding:12px;
-                                                background:#f3f4f6;
-                                                border-radius:6px;
-                                            ">
-                                                <strong>Tổng thanh toán:</strong>
-
-                                                <span
-                                                    class="invoice-total"
-                                                    style="
-                                                        display:block;
-                                                        margin-top:5px;
-                                                        font-size:20px;
-                                                        font-weight:bold;
-                                                        color:#dc2626;
-                                                    "
-                                                >
-                                                    0 đ
-                                                </span>
-                                            </div>
-
-                                            <button
-                                                type="submit"
-                                                class="btn-update"
-                                            >
-                                                Tạo hóa đơn
-                                            </button>
-
-                                        </form>
-
-                                    </td>
-
-                                </tr>
-
-                            <?php endforeach; ?>
-
-                        <?php endif; ?>
-
-                        </tbody>
-
-                    </table>
-
-                </div>
+                <?php endforeach; ?>
 
             <?php endif; ?>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+<?php endif; ?>
+
 
         </section>
 

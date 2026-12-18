@@ -8,7 +8,14 @@ $page = $page ?? '';
 $title = $title ?? 'Garage Racing';
 $content = $content ?? '';
 ?>
+<?php
+$scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME']);
+$baseUrl = rtrim(dirname($scriptName), '/');
 
+if ($baseUrl === '/' || $baseUrl === '.') {
+    $baseUrl = '';
+}
+?>
 <!DOCTYPE html>
 <html lang="vi">
 
@@ -18,7 +25,7 @@ $content = $content ?? '';
 
     <title><?= e($title ?? 'Garage Racing') ?> - Garage Racing</title>
 
-    <link rel="stylesheet" href="public/assets/css/user.css">
+  <link rel="stylesheet" href="<?= $baseUrl ?>/public/assets/css/user.css?v=1">
 </head>
 
 <body>
@@ -81,7 +88,7 @@ $content = $content ?? '';
         </div>
     </footer>
 
-    <script src="public/assets/js/user.js"></script>
+    <script src="<?= $baseUrl ?>/public/assets/js/user.js?v=1"></script>
 
 </body>
 </html>

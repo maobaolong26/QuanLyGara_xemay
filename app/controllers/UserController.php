@@ -218,122 +218,160 @@ class UserController
 
     /* ========================= ĐẶT LỊCH SỬA XE ========================= */
 
-    public function booking(): void
-    {
-        $customer = $this->requireCustomer('user/booking');
+    
+public function booking(): void
+{
+    $customer = $this->requireCustomer('user/booking');
 
-        $error = '';
+    $error = '';
 
-        $old = [
-            'plate' => '',
-            'bike' => '',
-            'service' => '',
-            'date' => '',
-            'time' => '',
-            'note' => ''
-        ];
+    $old = [
+        'plate' => '',
+        'bike' => '',
+        'services' => [],
+        'date' => '',
+        'time' => '',
+        'note' => ''
+    ];
 
-        $services = $this->model->getServices();
+    $services = $this->model->getServices();
 
-        $timezone = new DateTimeZone('Asia/Ho_Chi_Minh');
+    $timezone = new DateTimeZone('Asia/Ho_Chi_Minh');
+    $today = new DateTime('today', $timezone);
+    $maxDate = (clone $today)->modify('+30 days');
 
-        $today = new DateTime('today', $timezone);
-        $maxDate = (clone $today)->modify('+30 days');
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->checkCsrf();
+        $this->checkCsrf();
 
-            $old = [
-                'plate' => strtoupper(trim($_POST['plate'] ?? '')),
-                'bike' => trim($_POST['bike'] ?? ''),
-                'service' => trim($_POST['service'] ?? ''),
-                'date' => trim($_POST['date'] ?? ''),
-                'time' => trim($_POST['time'] ?? ''),
-                'note' => trim($_POST['note'] ?? '')
-            ];
+        $selectedServices = $_POST['services'] ?? [];
 
-            $date = DateTime::createFromFormat(
-                '!Y-m-d',
-                $old['date'],
-                $timezone
-            );
-
-            $dateValid = $date &&
-                $date->format('Y-m-d') === $old['date'];
-
-            if (!preg_match(
-                '/^[0-9]{2}[A-Z0-9][ \-]?[A-Z0-9 .\-]{3,10}$/',
-                $old['plate']
-            )) {
-                $error = 'Biển số xe chưa đúng định dạng (ví dụ 59-X1 123.45).';
-            } elseif (
-                $this->length($old['bike']) < 2 ||
-                $this->length($old['bike']) > 80
-            ) {
-                $error = 'Vui lòng nhập loại xe (ví dụ Wave Alpha 110).';
-            } elseif (
-                $old['service'] === '' ||
-                !$this->model->serviceExists($old['service'])
-            ) {
-                $error = 'Vui lòng chọn một dịch vụ.';
-            } elseif (!$dateValid) {
-                $error = 'Vui lòng chọn ngày hẹn.';
-            } elseif ($date < $today || $date > $maxDate) {
-                $error = 'Chỉ nhận đặt lịch từ hôm nay đến 30 ngày tới.';
-            } elseif ($date->format('w') === '0') {
-                $error = 'Gara nghỉ Chủ nhật. Vui lòng chọn ngày khác.';
-            } elseif (!in_array($old['time'], self::SLOTS, true)) {
-                $error = 'Vui lòng chọn giờ hẹn.';
-            } elseif ($this->length($old['note']) > 255) {
-                $error = 'Ghi chú tối đa 255 ký tự.';
-            } elseif (
-                $old['date'] === $today->format('Y-m-d') &&
-                $old['time'] <= (new DateTime('now', $timezone))->format('H:i')
-            ) {
-                $error = 'Khung giờ này đã qua. Vui lòng chọn giờ muộn hơn.';
-            } elseif (
-                $this->model->countBookingsAtSlot(
-                    $old['date'],
-                    $old['time']
-                ) >= self::SLOT_CAPACITY
-            ) {
-                $error = 'Khung giờ này đã đủ chỗ. Vui lòng chọn giờ khác.';
-            } else {
-                try {
-                    $this->model->createBooking(
-                        $customer['id'],
-                        $old['plate'],
-                        $old['bike'],
-                        $old['service'],
-                        $old['date'],
-                        $old['time'],
-                        $old['note']
-                    );
-
-                    $this->flash(
-                        'Đã gửi lịch hẹn. Gara sẽ xác nhận với bạn qua số điện thoại.'
-                    );
-
-                    $this->redirect('user/history');
-                } catch (Throwable $e) {
-                    error_log('Create booking: ' . $e->getMessage());
-
-                    $error = 'Không thể lưu lịch hẹn lúc này. Vui lòng thử lại sau.';
-                }
-            }
+        if (!is_array($selectedServices)) {
+            $selectedServices = [];
         }
 
-        $this->render('user/booking', [
-            'title' => 'Đặt lịch sửa xe',
-            'page' => 'booking',
-            'error' => $error,
-            'old' => $old,
-            'services' => $services,
-            'slots' => self::SLOTS,
-            'minDate' => $today->format('Y-m-d'),
-            'maxDate' => $maxDate->format('Y-m-d')
-        ]);
+        $selectedServices = array_values(
+            array_unique(
+                array_filter(
+                    array_map(
+                        'trim',
+                        $selectedServices
+                    ),
+                    fn($id) => $id !== ''
+                )
+            )
+        );
+
+        $old = [
+            'plate' => strtoupper(trim($_POST['plate'] ?? '')),
+            'bike' => trim($_POST['bike'] ?? ''),
+            'services' => $selectedServices,
+            'date' => trim($_POST['date'] ?? ''),
+            'time' => trim($_POST['time'] ?? ''),
+            'note' => trim($_POST['note'] ?? '')
+        ];
+
+        $date = DateTime::createFromFormat(
+            '!Y-m-d',
+            $old['date'],
+            $timezone
+        );
+
+        $dateValid = $date &&
+            $date->format('Y-m-d') === $old['date'];
+
+        if (!preg_match(
+            '/^[0-9]{2}[A-Z0-9][ \-]?[A-Z0-9 .\-]{3,10}$/',
+            $old['plate']
+        )) {
+            $error = 'Biển số xe chưa đúng định dạng.';
+
+        } elseif (
+            $this->length($old['bike']) < 2 ||
+            $this->length($old['bike']) > 80
+        ) {
+            $error = 'Vui lòng nhập loại xe hợp lệ.';
+
+        } elseif (empty($selectedServices)) {
+            $error = 'Vui lòng chọn ít nhất một dịch vụ.';
+
+        } elseif (
+            !$this->model->servicesExist($selectedServices)
+        ) {
+            $error = 'Có dịch vụ không hợp lệ hoặc đã ngừng cung cấp.';
+
+        } elseif (!$dateValid) {
+            $error = 'Vui lòng chọn ngày hẹn.';
+
+        } elseif ($date < $today || $date > $maxDate) {
+            $error = 'Chỉ nhận đặt lịch từ hôm nay đến 30 ngày tới.';
+
+        } elseif ($date->format('w') === '0') {
+            $error = 'Gara nghỉ Chủ nhật.';
+
+        } elseif (!in_array($old['time'], self::SLOTS, true)) {
+            $error = 'Vui lòng chọn giờ hẹn.';
+
+        } elseif ($this->length($old['note']) > 255) {
+            $error = 'Ghi chú tối đa 255 ký tự.';
+
+        } elseif (
+            $old['date'] === $today->format('Y-m-d') &&
+            $old['time'] <= (new DateTime('now', $timezone))->format('H:i')
+        ) {
+            $error = 'Khung giờ này đã qua.';
+
+        } elseif (
+            $this->model->countBookingsAtSlot(
+                $old['date'],
+                $old['time']
+            ) >= self::SLOT_CAPACITY
+        ) {
+            $error = 'Khung giờ này đã đủ chỗ.';
+
+        } else {
+
+            try {
+
+                $this->model->createBooking(
+                    $customer['id'],
+                    $old['plate'],
+                    $old['bike'],
+                    $selectedServices,
+                    $old['date'],
+                    $old['time'],
+                    $old['note']
+                );
+
+                $this->flash(
+                    'Đã gửi lịch hẹn với ' .
+                    count($selectedServices) .
+                    ' dịch vụ. Gara sẽ xác nhận với bạn.'
+                );
+
+                $this->redirect('user/history');
+
+            } catch (Throwable $e) {
+
+                error_log('Create booking: ' . $e->getMessage());
+
+                $error = 'Không thể lưu lịch hẹn. Vui lòng thử lại.';
+            }
+        }
     }
+
+    $this->render('user/booking', [
+        'title' => 'Đặt lịch sửa xe',
+        'page' => 'booking',
+        'error' => $error,
+        'old' => $old,
+        'services' => $services,
+        'slots' => self::SLOTS,
+        'minDate' => $today->format('Y-m-d'),
+        'maxDate' => $maxDate->format('Y-m-d')
+    ]);
+}
+
 
     /* ========================= LỊCH SỬ / THEO DÕI / THANH TOÁN ========================= */
 

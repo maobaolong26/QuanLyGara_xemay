@@ -48,6 +48,30 @@ class UserModel
         return (bool)$stmt->fetchColumn();
     }
 
+public function servicesExist(array $ids): bool
+{
+    if (empty($ids)) {
+        return false;
+    }
+
+    $placeholders = implode(
+        ',',
+        array_fill(0, count($ids), '?')
+    );
+
+    $stmt = $this->conn->prepare(
+        "SELECT COUNT(DISTINCT MaDichVu)
+         FROM danh_muc_dich_vu
+         WHERE HienThi = 1
+           AND MaDichVu IN ($placeholders)"
+    );
+
+    $stmt->execute($ids);
+
+    return (int)$stmt->fetchColumn() === count($ids);
+}
+
+
     /* ========================= KHÁCH HÀNG ========================= */
 
     public function findCustomerByPhone(string $phone): array|false
@@ -165,15 +189,34 @@ class UserModel
         return (int)$stmt->fetchColumn();
     }
 
-    public function createBooking(
-        string $customerId,
-        string $plate,
-        string $bikeType,
-        string $serviceId,
-        string $date,
-        string $time,
-        string $note
-    ): bool {
+    
+public function createBooking(
+    string $customerId,
+    string $plate,
+    string $bikeType,
+    array $serviceIds,
+    string $date,
+    string $time,
+    string $note
+): bool {
+
+    if (empty($serviceIds)) {
+        throw new RuntimeException('Chưa chọn dịch vụ.');
+    }
+
+    try {
+
+        $this->conn->beginTransaction();
+
+        // Kiểm tra lại dịch vụ trong transaction.
+        if (!$this->servicesExist($serviceIds)) {
+            throw new RuntimeException('Dịch vụ không hợp lệ.');
+        }
+
+        // Lấy dịch vụ đầu tiên lưu vào cột cũ
+        // để tương thích với dữ liệu cũ.
+        $firstService = $serviceIds[0];
+
         $stmt = $this->conn->prepare(
             "INSERT INTO lich_hen
                 (
@@ -197,69 +240,143 @@ class UserModel
                 )"
         );
 
-        return $stmt->execute([
+        $stmt->execute([
             ':customer' => $customerId,
             ':plate' => $plate,
             ':bike' => $bikeType,
-            ':service' => $serviceId,
+            ':service' => $firstService,
             ':date' => $date,
             ':time' => $time,
             ':note' => $note !== '' ? $note : null
         ]);
+
+        $bookingId = (int)$this->conn->lastInsertId();
+
+        // Lưu toàn bộ dịch vụ đã chọn.
+        $detail = $this->conn->prepare(
+            "INSERT INTO lich_hen_dich_vu
+                (MaLichHen, MaDichVu)
+             VALUES
+                (:booking, :service)"
+        );
+
+        foreach ($serviceIds as $serviceId) {
+
+            $detail->execute([
+                ':booking' => $bookingId,
+                ':service' => $serviceId
+            ]);
+        }
+
+        $this->conn->commit();
+
+        return true;
+
+    } catch (Throwable $e) {
+
+        if ($this->conn->inTransaction()) {
+            $this->conn->rollBack();
+        }
+
+        throw $e;
     }
+}
 
-    public function getBookings(string $customerId): array
-    {
-        $sql = "SELECT
-                    l.MaLichHen,
-                    l.BienSoXe,
-                    l.LoaiXe,
-                    l.NgayHen,
-                    l.GioHen,
-                    l.TrangThai,
-                    l.GhiChu,
-                    d.TenDichVu,
-                    p.MaPhieuSC,
-                    p.NgayTiepNhan,
-                    p.TrangThai AS TrangThaiSuaChua
-                FROM lich_hen l
-                LEFT JOIN danh_muc_dich_vu d
-                    ON d.MaDichVu = l.MaDichVu
-                LEFT JOIN phieu_sua_chua p
-                    ON p.MaLichHen = l.MaLichHen
-                WHERE l.MaKhachHang = :customer
-                ORDER BY l.NgayHen DESC, l.GioHen DESC, l.MaLichHen DESC";
 
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute([':customer' => $customerId]);
+   
 
-        return $stmt->fetchAll();
-    }
+public function getBookings(string $customerId): array
+{
+    $sql = "SELECT
+                l.MaLichHen,
+                l.BienSoXe,
+                l.LoaiXe,
+                l.NgayHen,
+                l.GioHen,
+                l.TrangThai,
+                l.GhiChu,
+
+                COALESCE(
+                    (
+                        SELECT GROUP_CONCAT(
+                            dv2.TenDichVu
+                            ORDER BY dv2.TenDichVu
+                            SEPARATOR ', '
+                        )
+                        FROM lich_hen_dich_vu ld
+                        INNER JOIN danh_muc_dich_vu dv2
+                            ON dv2.MaDichVu = ld.MaDichVu
+                        WHERE ld.MaLichHen = l.MaLichHen
+                    ),
+                    d.TenDichVu
+                ) AS TenDichVu,
+
+                p.MaPhieuSC,
+                p.NgayTiepNhan,
+                p.TrangThai AS TrangThaiSuaChua,
+                p.DuKienHoanThanh
+
+            FROM lich_hen l
+
+            LEFT JOIN danh_muc_dich_vu d
+                ON d.MaDichVu = l.MaDichVu
+
+            LEFT JOIN phieu_sua_chua p
+                ON p.MaLichHen = l.MaLichHen
+
+            WHERE l.MaKhachHang = :customer
+
+            ORDER BY
+                l.NgayHen DESC,
+                l.GioHen DESC,
+                l.MaLichHen DESC";
+
+    $stmt = $this->conn->prepare($sql);
+
+    $stmt->execute([
+        ':customer' => $customerId
+    ]);
+
+    return $stmt->fetchAll();
+}
+
+
 
     /* ========================= PHIẾU SỬA CHỮA ========================= */
 
-    public function getRepairs(string $customerId): array
-    {
-        $sql = "SELECT
-                    p.MaPhieuSC,
-                    p.BienSoXe,
-                    p.NgayTiepNhan,
-                    CASE
-                        WHEN p.TrangThai = 'Đang sửa'
-                        THEN 'Đang sửa chữa'
-                        ELSE p.TrangThai
-                    END AS TrangThai
-                FROM phieu_sua_chua p
-                INNER JOIN xe_may x
-                    ON x.BienSoXe = p.BienSoXe
-                WHERE x.MaKhachHang = :customer
-                ORDER BY p.NgayTiepNhan DESC";
+    
+public function getRepairs(string $customerId): array
+{
+    $sql = "SELECT
+                p.MaPhieuSC,
+                p.BienSoXe,
+                p.NgayTiepNhan,
+                p.DuKienHoanThanh,
 
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute([':customer' => $customerId]);
+                CASE
+                    WHEN p.TrangThai = 'Đang sửa'
+                    THEN 'Đang sửa chữa'
+                    ELSE p.TrangThai
+                END AS TrangThai
 
-        return $stmt->fetchAll();
-    }
+            FROM phieu_sua_chua p
+
+            INNER JOIN xe_may x
+                ON x.BienSoXe = p.BienSoXe
+
+            WHERE x.MaKhachHang = :customer
+
+            ORDER BY p.NgayTiepNhan DESC";
+
+    $stmt = $this->conn->prepare($sql);
+
+    $stmt->execute([
+        ':customer' => $customerId
+    ]);
+
+    return $stmt->fetchAll();
+}
+
 
     /* ========================= HÓA ĐƠN / THANH TOÁN =========================
        Hóa đơn nằm trong bảng hoa_don.
@@ -268,34 +385,66 @@ class UserModel
        hoa_don -> phieu_sua_chua -> xe_may.
     */
 
-    public function getInvoices(string $customerId): array
-    {
-        $sql = "SELECT
-                    h.MaHoaDon,
-                    h.MaPhieuSC,
-                    h.NgayLap,
-                    h.TienCong,
-                    h.TienPhuTung,
-                    h.TongThanhToan AS TongTien,
-                    h.GhiChu,
-                    h.TrangThaiThanhToan,
-                    h.HinhThucThanhToan AS PhuongThucThanhToan,
-                    h.NgayYeuCauThanhToan,
-                    h.NgayThanhToan,
-                    p.BienSoXe
-                FROM hoa_don h
-                INNER JOIN phieu_sua_chua p
-                    ON p.MaPhieuSC = h.MaPhieuSC
-                INNER JOIN xe_may x
-                    ON x.BienSoXe = p.BienSoXe
-                WHERE x.MaKhachHang = :customer
-                ORDER BY h.NgayLap DESC, h.MaHoaDon DESC";
+   
+public function getInvoices(string $customerId): array
+{
+    $sql = "SELECT
+                h.MaHoaDon,
+                h.MaPhieuSC,
+                h.NgayLap,
+                h.TienCong,
+                h.TienPhuTung,
+                h.TongThanhToan AS TongTien,
+                h.GhiChu,
+                h.TrangThaiThanhToan,
+                h.HinhThucThanhToan AS PhuongThucThanhToan,
+                h.NgayYeuCauThanhToan,
+                h.NgayThanhToan,
 
-        $stmt = $this->conn->prepare($sql);
-        $stmt->execute([':customer' => $customerId]);
+                p.BienSoXe,
 
-        return $stmt->fetchAll();
-    }
+                (
+                    SELECT GROUP_CONCAT(
+                        CONCAT(
+                            ct.LoaiChiTiet,
+                            ': ',
+                            ct.TenChiTiet,
+                            ' | SL: ',
+                            ct.SoLuong,
+                            ' | Đơn giá: ',
+                            FORMAT(ct.DonGia, 0),
+                            ' đ',
+                            ' | Thành tiền: ',
+                            FORMAT(ct.ThanhTien, 0),
+                            ' đ'
+                        )
+                        SEPARATOR '\\n'
+                    )
+                    FROM chi_tiet_hoa_don ct
+                    WHERE ct.MaHoaDon = h.MaHoaDon
+                ) AS ChiTietHoaDon
+
+            FROM hoa_don h
+
+            INNER JOIN phieu_sua_chua p
+                ON p.MaPhieuSC = h.MaPhieuSC
+
+            INNER JOIN xe_may x
+                ON x.BienSoXe = p.BienSoXe
+
+            WHERE x.MaKhachHang = :customer
+
+            ORDER BY h.NgayLap DESC, h.MaHoaDon DESC";
+
+    $stmt = $this->conn->prepare($sql);
+
+    $stmt->execute([
+        ':customer' => $customerId
+    ]);
+
+    return $stmt->fetchAll();
+}
+
 
     public function requestInvoicePayment(
         string $invoiceId,

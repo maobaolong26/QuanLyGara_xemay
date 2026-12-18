@@ -112,64 +112,137 @@ class AdminController
 
     /* ========================= DASHBOARD THỢ ========================= */
 
-    public function mechanicDashboard(): void
-    {
-        $this->checkRoles(['Thợ sửa xe']);
-        $this->ensureCsrfToken();
+    
+public function mechanicDashboard(): void
+{
+    $this->checkRoles(['Thợ sửa xe']);
+    $this->ensureCsrfToken();
 
-        $this->render('admin/mechanic', [
-            'repairs' => $this->model->getRepairsByMechanic(
-                $_SESSION['admin']['id']
-            )
-        ]);
-    }
+    $this->render('admin/mechanic', [
+        'repairs' => $this->model->getRepairsByMechanic(
+            $_SESSION['admin']['id']
+        )
+    ]);
+}
+
 
     /* ========================= CẬP NHẬT TRẠNG THÁI ========================= */
 
-    public function updateStatus(): void
-    {
-        $this->checkRoles(['Quản lý', 'Thợ sửa xe']);
-        $this->checkPostAndCsrf();
+    
 
-        $repairId = trim($_POST['repair_id'] ?? '');
-        $status = trim($_POST['status'] ?? '');
+public function updateStatus(): void
+{
+    $this->checkRoles(['Quản lý', 'Thợ sửa xe']);
+    $this->checkPostAndCsrf();
 
+    $repairId = trim($_POST['repair_id'] ?? '');
+    $status = trim($_POST['status'] ?? '');
+
+    try {
+        if ($repairId === '') {
+            throw new RuntimeException('Mã phiếu không hợp lệ.');
+        }
+
+        // THỢ LƯU CHI TIẾT SỬA CHỮA VÀ PHỤ TÙNG
         if (
-            $repairId === '' ||
-            !in_array($status, self::REPAIR_STATUSES, true)
+            ($_SESSION['admin']['role'] ?? '') === 'Thợ sửa xe'
+            && ($_POST['action'] ?? '') === 'save_details'
         ) {
-            $this->setAdminMessage(
-                'error',
-                'Thông tin cập nhật trạng thái không hợp lệ.'
+            $services = $_POST['services'] ?? [];
+            $parts = $_POST['parts'] ?? [];
+
+            if (!is_array($services) || !is_array($parts)) {
+                throw new RuntimeException('Dữ liệu sửa chữa không hợp lệ.');
+            }
+
+            $ok = $this->model->updateStatusByMechanic(
+                $repairId,
+                $status,
+                $_SESSION['admin']['id'],
+                $services,
+                $parts
             );
-        } else {
-            if (($_SESSION['admin']['role'] ?? '') === 'Thợ sửa xe') {
-                $ok = $this->model->updateStatusByMechanic(
-                    $repairId,
-                    $status,
-                    $_SESSION['admin']['id']
-                );
-            } else {
-                $ok = $this->model->updateStatus(
-                    $repairId,
-                    $status
+
+            if (!$ok) {
+                throw new RuntimeException(
+                    'Không thể lưu chi tiết sửa chữa.'
                 );
             }
 
             $this->setAdminMessage(
-                $ok ? 'success' : 'error',
-                $ok
-                    ? 'Đã cập nhật trạng thái phiếu sửa chữa.'
-                    : 'Không thể cập nhật phiếu sửa chữa.'
+                'success',
+                'Đã lưu dịch vụ sửa chữa và phụ tùng xuất thành công.'
+            );
+
+            $this->redirect('admin/mechanicDashboard');
+        }
+
+        $expectedRaw = trim($_POST['expected_finish'] ?? '');
+        $expectedFinish = null;
+
+        if (!in_array($status, self::REPAIR_STATUSES, true)) {
+            throw new RuntimeException('Trạng thái sửa chữa không hợp lệ.');
+        }
+
+        if ($expectedRaw !== '') {
+            $date = DateTime::createFromFormat(
+                '!Y-m-d\TH:i',
+                $expectedRaw
+            );
+
+            if (
+                !$date ||
+                $date->format('Y-m-d\TH:i') !== $expectedRaw
+            ) {
+                throw new RuntimeException(
+                    'Thời gian dự kiến không hợp lệ.'
+                );
+            }
+
+            $expectedFinish = $date->format('Y-m-d H:i:s');
+        }
+
+        if (($_SESSION['admin']['role'] ?? '') === 'Quản lý') {
+            $ok = $this->model->updateStatus(
+                $repairId,
+                $status,
+                $expectedFinish
+            );
+        } else {
+            $ok = $this->model->updateStatusByMechanic(
+                $repairId,
+                $status,
+                $_SESSION['admin']['id']
             );
         }
 
-        $target = (($_SESSION['admin']['role'] ?? '') === 'Thợ sửa xe')
-            ? 'admin/mechanicDashboard'
-            : 'admin/dashboard#repair-list';
+        if (!$ok) {
+            throw new RuntimeException(
+                'Không thể cập nhật phiếu sửa chữa.'
+            );
+        }
 
-        $this->redirect($target);
+        $this->setAdminMessage(
+            'success',
+            'Đã cập nhật trạng thái sửa chữa.'
+        );
+
+    } catch (Throwable $e) {
+        error_log('updateStatus: ' . $e->getMessage());
+
+        $this->setAdminMessage('error', $e->getMessage());
     }
+
+    $target = (
+        ($_SESSION['admin']['role'] ?? '') === 'Thợ sửa xe'
+    )
+        ? 'admin/mechanicDashboard'
+        : 'admin/dashboard#repair-list';
+
+    $this->redirect($target);
+}
+
+
 
     /* ========================= PHÂN CÔNG THỢ ========================= */
 
@@ -274,72 +347,51 @@ public function assignMechanic(): void
 
     /* ========================= HÓA ĐƠN ========================= */
 
-    public function createInvoice(): void
-    {
-        $this->checkRoles(['Quản lý', 'Lễ tân']);
-        $this->checkPostAndCsrf();
+   
+public function createInvoice(): void
+{
+    $this->checkRoles(['Quản lý', 'Lễ tân']);
+    $this->checkPostAndCsrf();
 
-        $repairId = trim($_POST['repair_id'] ?? '');
-        $laborRaw = trim((string)($_POST['labor'] ?? ''));
-        $partsRaw = trim((string)($_POST['parts'] ?? ''));
-        $note = trim($_POST['note'] ?? '');
+    $repairId = trim($_POST['repair_id'] ?? '');
+    $note = trim($_POST['note'] ?? '');
 
-        try {
-            if (
-                $repairId === '' ||
-                $laborRaw === '' ||
-                $partsRaw === '' ||
-                !is_numeric($laborRaw) ||
-                !is_numeric($partsRaw)
-            ) {
-                throw new RuntimeException(
-                    'Vui lòng nhập mã phiếu và chi phí hợp lệ.'
-                );
-            }
-
-            $labor = (float)$laborRaw;
-            $parts = (float)$partsRaw;
-
-            if (
-                $labor < 0 ||
-                $parts < 0 ||
-                $labor > 1000000000 ||
-                $parts > 1000000000
-            ) {
-                throw new RuntimeException(
-                    'Chi phí phải từ 0 đến 1.000.000.000 đồng.'
-                );
-            }
-
-            if ($this->length($note) > 500) {
-                throw new RuntimeException(
-                    'Ghi chú không được vượt quá 500 ký tự.'
-                );
-            }
-
-            $invoiceId = $this->model->createRepairInvoice(
-                $repairId,
-                $_SESSION['admin']['id'],
-                $labor,
-                $parts,
-                $note
-            );
-
-            $this->setAdminMessage(
-                'success',
-                "Đã tạo hóa đơn {$invoiceId} thành công."
-            );
-        } catch (Throwable $e) {
-            error_log('createInvoice: ' . $e->getMessage());
-
-            $this->setAdminMessage(
-                'error',
-                $e->getMessage()
+    try {
+        if ($repairId === '') {
+            throw new RuntimeException(
+                'Mã phiếu sửa chữa không hợp lệ.'
             );
         }
 
-        $this->redirect('admin/dashboard#invoice-list');
+        if ($this->length($note) > 500) {
+            throw new RuntimeException(
+                'Ghi chú không được vượt quá 500 ký tự.'
+            );
+        }
+
+        $invoiceId = $this->model->createRepairInvoice(
+            $repairId,
+            $_SESSION['admin']['id'],
+            $note
+        );
+
+        $this->setAdminMessage(
+            'success',
+            "Đã tạo hóa đơn {$invoiceId} thành công."
+        );
+
+    } catch (Throwable $e) {
+        error_log('createInvoice: ' . $e->getMessage());
+
+        $this->setAdminMessage(
+            'error',
+            $e->getMessage()
+        );
     }
+
+    $this->redirect('admin/dashboard#invoice-list');
+}
+
 
     public function confirmInvoicePayment(): void
     {

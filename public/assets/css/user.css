@@ -236,4 +236,322 @@ a { color: var(--red-dark); }
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .btn { transition: none; }
+    
 }
+
+/* ==========================================
+   BOOKING PAGE - GARAGE RACING
+========================================== */
+
+.booking-section {
+    padding: 45px 0 65px;
+}
+
+.booking-card {
+    max-width: 850px !important;
+    padding: 35px !important;
+    border-top: 5px solid var(--red);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
+}
+
+.booking-heading {
+    margin-bottom: 30px;
+}
+
+.booking-label {
+    display: inline-block;
+    color: var(--red);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+}
+
+.booking-heading h1 {
+    font-size: 40px;
+    margin-bottom: 8px;
+}
+
+.booking-heading .form-sub {
+    margin: 0;
+    max-width: 650px;
+}
+
+/* GROUP */
+
+.booking-group {
+    margin-bottom: 30px;
+}
+
+.booking-group-title {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    margin-bottom: 17px;
+}
+
+.booking-step {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    background: #fff0f1;
+    color: var(--red);
+    border-radius: 8px;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.booking-group-title h3 {
+    font-size: 23px;
+    line-height: 1.2;
+    margin-bottom: 3px;
+}
+
+.booking-group-title p {
+    color: var(--muted);
+    font-size: 14px;
+}
+
+/* SERVICE SELECTION */
+
+.service-selection {
+    background: #fafafa;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    overflow: hidden;
+}
+
+.service-selection-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 18px;
+    background: #f1f2f4;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: .5px;
+}
+
+.service-selected-count {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.service-selected-count strong {
+    color: var(--red);
+    font-size: 17px;
+}
+
+.service-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px;
+}
+
+/* SERVICE ITEM */
+
+.service-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+    min-height: 88px;
+    padding: 14px 16px;
+    background: #fff;
+    border: 1.5px solid #dfe1e5;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all .2s ease;
+}
+
+.service-option:hover {
+    border-color: var(--red);
+    background: #fffafa;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(227, 38, 54, .08);
+}
+
+/* Ẩn checkbox gốc nhưng vẫn giữ khả năng truy cập */
+
+.service-option input[type="checkbox"] {
+    position: absolute;
+    width: 1px !important;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* CHECKBOX CUSTOM */
+
+.service-checkmark {
+    width: 23px;
+    height: 23px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 2px solid #b9bec6;
+    border-radius: 5px;
+    background: white;
+    transition: all .2s ease;
+}
+
+.service-checkmark span {
+    display: none;
+    color: white;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.service-option input:checked + .service-checkmark {
+    background: var(--red);
+    border-color: var(--red);
+}
+
+.service-option input:checked + .service-checkmark span {
+    display: block;
+}
+
+.service-option:has(input:focus-visible) {
+    outline: 3px solid rgba(227, 38, 54, .25);
+    outline-offset: 3px;
+}
+
+/* SELECTED ITEM */
+
+.service-option.selected {
+    border-color: var(--red);
+    background: #fff5f6;
+    box-shadow: 0 0 0 1px var(--red);
+}
+
+.service-option-content {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.service-option-name {
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.35;
+    font-weight: 700;
+}
+
+.service-option-price {
+    color: var(--red-dark);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* NOTE */
+
+.service-selection-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 17px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.service-note-icon {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #e9edf2;
+    color: #59616d;
+    font-weight: 800;
+    font-size: 12px;
+}
+
+/* FORM INPUTS */
+
+.booking-card .field input,
+.booking-card .field select,
+.booking-card .field textarea {
+    border-radius: 7px;
+    padding: 12px 14px;
+}
+
+.booking-card .field input:focus,
+.booking-card .field select:focus,
+.booking-card .field textarea:focus {
+    border-color: var(--red);
+    outline: 3px solid rgba(227, 38, 54, .12);
+}
+
+/* SUBMIT */
+
+.booking-submit {
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    text-align: center;
+}
+
+.booking-submit p {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 14px;
+}
+
+.booking-submit-btn {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 7px;
+    font-size: 21px;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 680px) {
+
+    .booking-card {
+        padding: 24px 18px !important;
+    }
+
+    .booking-heading h1 {
+        font-size: 33px;
+    }
+
+    .service-checkbox-grid {
+        grid-template-columns: 1fr;
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .service-option {
+        min-height: 76px;
+    }
+
+    .booking-group-title h3 {
+        font-size: 21px;
+    }
+
+}
+
+@media (max-width: 380px) {
+
+    .service-selection-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .booking-card {
+        padding: 20px 14px !important;
+    }
+
+}
+

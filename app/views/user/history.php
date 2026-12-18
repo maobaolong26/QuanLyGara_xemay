@@ -57,21 +57,49 @@
                                 <?= e($r['BienSoXe']) ?>
                             </div>
 
-                            <div class="repair-meta">
+                           
+<div class="repair-meta">
 
-                                <span>
-                                    Phiếu <?= e($r['MaPhieuSC']) ?>
-                                </span>
+    <span>
+        Phiếu <?= e($r['MaPhieuSC']) ?>
+    </span>
 
-                                <span>
-                                    Tiếp nhận
-                                    <?= e(date(
-                                        'd/m/Y',
-                                        strtotime($r['NgayTiepNhan'])
-                                    )) ?>
-                                </span>
+    <span>
+        Tiếp nhận
+        <?= e(date(
+            'd/m/Y',
+            strtotime($r['NgayTiepNhan'])
+        )) ?>
+    </span>
 
-                            </div>
+    <span style="
+        display:block;
+        margin-top:10px;
+        padding:10px;
+        background:#fff7ed;
+        border-radius:6px;
+        color:#92400e;
+    ">
+
+        <strong>Dự kiến sửa xe xong:</strong>
+
+        <?php if (!empty($r['DuKienHoanThanh'])): ?>
+
+            <?= e(date(
+                'd/m/Y H:i',
+                strtotime($r['DuKienHoanThanh'])
+            )) ?>
+
+        <?php else: ?>
+
+            Chưa cập nhật
+
+        <?php endif; ?>
+
+    </span>
+
+</div>
+
 
                         </div>
 
@@ -134,192 +162,207 @@
 
             <div class="table-wrap">
 
-                <table class="price-table">
+               
+<table class="price-table">
 
-                    <thead>
+    <thead>
+        <tr>
+            <th>Mã hóa đơn</th>
+            <th>Phiếu / Biển số</th>
+            <th>Ngày lập</th>
+            <th>Tiền công</th>
+            <th>Phụ tùng</th>
+            <th>Chi tiết hóa đơn</th>
+            <th>Tổng tiền</th>
+            <th>Trạng thái</th>
+            <th>Thanh toán</th>
+        </tr>
+    </thead>
 
-                        <tr>
-                            <th>Mã hóa đơn</th>
-                            <th>Phiếu / Biển số</th>
-                            <th>Ngày lập</th>
-                            <th>Tiền công</th>
-                            <th>Phụ tùng</th>
-                            <th>Tổng tiền</th>
-                            <th>Trạng thái</th>
-                            <th>Thanh toán</th>
-                        </tr>
+    <tbody>
 
-                    </thead>
+    <?php foreach ($invoices as $invoice): ?>
 
-                    <tbody>
+        <?php
+        $paymentStatus = $invoice['TrangThaiThanhToan'];
 
-                    <?php foreach ($invoices as $invoice): ?>
+        $paymentClass = 'tag';
 
-                        <?php
+        if ($paymentStatus === 'Đã thanh toán') {
+            $paymentClass .= ' completed';
+        } elseif ($paymentStatus === 'Chờ xác nhận') {
+            $paymentClass .= ' confirmed';
+        }
+        ?>
 
-                        $paymentStatus = $invoice['TrangThaiThanhToan'];
+        <tr>
 
-                        $paymentClass = 'tag';
+            <td class="cell-name">
+                <?= e($invoice['MaHoaDon']) ?>
+            </td>
 
-                        if ($paymentStatus === 'Đã thanh toán') {
-                            $paymentClass .= ' completed';
-                        } elseif ($paymentStatus === 'Chờ xác nhận') {
-                            $paymentClass .= ' confirmed';
-                        }
+            <td>
+                <?= e($invoice['MaPhieuSC']) ?>
+                <br>
+                <span class="muted">
+                    <?= e($invoice['BienSoXe']) ?>
+                </span>
+            </td>
 
-                        ?>
+            <td>
+                <?= e(date(
+                    'd/m/Y',
+                    strtotime($invoice['NgayLap'])
+                )) ?>
+            </td>
 
-                        <tr>
+            <td>
+                <?= number_format(
+                    (float)$invoice['TienCong'],
+                    0,
+                    ',',
+                    '.'
+                ) ?> đ
+            </td>
 
-                            <td class="cell-name">
-                                <?= e($invoice['MaHoaDon']) ?>
-                            </td>
+            <td>
+                <?= number_format(
+                    (float)$invoice['TienPhuTung'],
+                    0,
+                    ',',
+                    '.'
+                ) ?> đ
+            </td>
 
-                            <td>
+            <td style="min-width:300px;">
 
-                                <?= e($invoice['MaPhieuSC']) ?>
+                <?php if (!empty($invoice['ChiTietHoaDon'])): ?>
 
-                                <br>
+                    <div style="
+                        white-space:pre-line;
+                        font-size:13px;
+                        line-height:1.8;
+                    ">
+                        <?= e($invoice['ChiTietHoaDon']) ?>
+                    </div>
 
-                                <span class="muted">
-                                    <?= e($invoice['BienSoXe']) ?>
-                                </span>
+                <?php else: ?>
 
-                            </td>
+                    <span class="muted">
+                        Chưa có chi tiết hóa đơn
+                    </span>
 
-                            <td>
-                                <?= e(date(
-                                    'd/m/Y',
-                                    strtotime($invoice['NgayLap'])
-                                )) ?>
-                            </td>
+                <?php endif; ?>
 
-                            <td>
-                                <?= number_format(
-                                    (float)$invoice['TienCong'],
-                                    0,
-                                    ',',
-                                    '.'
-                                ) ?> đ
-                            </td>
+            </td>
 
-                            <td>
-                                <?= number_format(
-                                    (float)$invoice['TienPhuTung'],
-                                    0,
-                                    ',',
-                                    '.'
-                                ) ?> đ
-                            </td>
+            <td>
+                <strong>
+                    <?= number_format(
+                        (float)$invoice['TongTien'],
+                        0,
+                        ',',
+                        '.'
+                    ) ?> đ
+                </strong>
+            </td>
 
-                            <td>
+            <td>
 
-                                <strong>
-                                    <?= number_format(
-                                        (float)$invoice['TongTien'],
-                                        0,
-                                        ',',
-                                        '.'
-                                    ) ?> đ
-                                </strong>
+                <span class="<?= e($paymentClass) ?>">
+                    <?= e($paymentStatus) ?>
+                </span>
 
-                            </td>
+                <?php if (!empty($invoice['PhuongThucThanhToan'])): ?>
 
-                            <td>
+                    <br>
 
-                                <span class="<?= e($paymentClass) ?>">
-                                    <?= e($paymentStatus) ?>
-                                </span>
+                    <small>
+                        <?= e($invoice['PhuongThucThanhToan']) ?>
+                    </small>
 
-                                <?php if (!empty($invoice['PhuongThucThanhToan'])): ?>
+                <?php endif; ?>
 
-                                    <br>
+            </td>
 
-                                    <small>
-                                        <?= e($invoice['PhuongThucThanhToan']) ?>
-                                    </small>
+            <td>
 
-                                <?php endif; ?>
+                <?php if ($paymentStatus === 'Chưa thanh toán'): ?>
 
-                            </td>
+                    <form
+                        method="POST"
+                        action="index.php?url=user/requestPayment"
+                    >
 
-                            <td>
+                        <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="<?= e($csrf) ?>"
+                        >
 
-                                <?php if ($paymentStatus === 'Chưa thanh toán'): ?>
+                        <input
+                            type="hidden"
+                            name="invoice_id"
+                            value="<?= e($invoice['MaHoaDon']) ?>"
+                        >
 
-                                    <form
-                                        method="POST"
-                                        action="index.php?url=user/requestPayment"
-                                    >
+                        <select name="method" required>
 
-                                        <input
-                                            type="hidden"
-                                            name="csrf_token"
-                                            value="<?= e($csrf) ?>"
-                                        >
+                            <option value="">
+                                Chọn cách thanh toán
+                            </option>
 
-                                        <input
-                                            type="hidden"
-                                            name="invoice_id"
-                                            value="<?= e($invoice['MaHoaDon']) ?>"
-                                        >
+                            <option value="Chuyển khoản">
+                                Chuyển khoản
+                            </option>
 
-                                        <select name="method" required>
+                            <option value="Tiền mặt tại gara">
+                                Tiền mặt tại gara
+                            </option>
 
-                                            <option value="">
-                                                Chọn cách thanh toán
-                                            </option>
+                        </select>
 
-                                            <option value="Chuyển khoản">
-                                                Chuyển khoản
-                                            </option>
+                        <button
+                            type="submit"
+                            class="btn btn-red"
+                            style="padding:8px 12px;font-size:13px;margin-top:6px;"
+                            onclick="return confirm('Gửi yêu cầu thanh toán hóa đơn này?');"
+                        >
+                            Gửi yêu cầu
+                        </button>
 
-                                            <option value="Tiền mặt tại gara">
-                                                Tiền mặt tại gara
-                                            </option>
+                    </form>
 
-                                        </select>
+                <?php elseif ($paymentStatus === 'Chờ xác nhận'): ?>
 
-                                        <button
-                                            type="submit"
-                                            class="btn btn-red"
-                                            style="padding:8px 12px;font-size:13px;margin-top:6px;"
-                                            onclick="return confirm('Gửi yêu cầu thanh toán hóa đơn này?');"
-                                        >
-                                            Gửi yêu cầu
-                                        </button>
+                    <span class="muted">
+                        Đang chờ gara xác nhận
+                    </span>
 
-                                    </form>
+                <?php elseif ($paymentStatus === 'Đã thanh toán'): ?>
 
-                                <?php elseif ($paymentStatus === 'Chờ xác nhận'): ?>
+                    <span class="muted">
+                        Đã hoàn tất
+                    </span>
 
-                                    <span class="muted">
-                                        Đang chờ gara xác nhận
-                                    </span>
+                <?php else: ?>
 
-                                <?php elseif ($paymentStatus === 'Đã thanh toán'): ?>
+                    <span class="muted">
+                        <?= e($paymentStatus) ?>
+                    </span>
 
-                                    <span class="muted">
-                                        Đã hoàn tất
-                                    </span>
+                <?php endif; ?>
 
-                                <?php else: ?>
+            </td>
 
-                                    <span class="muted">
-                                        <?= e($paymentStatus) ?>
-                                    </span>
+        </tr>
 
-                                <?php endif; ?>
+    <?php endforeach; ?>
 
-                            </td>
+    </tbody>
 
-                        </tr>
+</table>
 
-                    <?php endforeach; ?>
-
-                    </tbody>
-
-                </table>
 
             </div>
 
